@@ -1,0 +1,52 @@
+======================================================================
+NCAA BASKETBALL BETTING MODEL — BACKTEST REPORT
+======================================================================
+
+OVERALL BETTING PERFORMANCE
+----------------------------------------
+  total_bets                     65
+  spread_bets                    15
+  total_bets_count               12
+  ml_bets                        38
+  ats_wins                       11
+  ats_total                      15
+  ats_rate                       0.7333
+  ats_units                      6.0
+  ats_roi                        0.4
+  over_wins                      8
+  over_total                     8
+  over_rate                      1.0
+  over_units                     7.273
+  over_roi                       0.9091
+  units_won                      26.636
+  total_wagered                  65.0
+  roi                            0.4098
+  max_drawdown                   2.091
+  sharpe_ratio                   0.4768
+  longest_loss_streak            2
+  longest_win_streak             9
+  avg_edge                       3.363
+
+PREDICTIVE ACCURACY
+----------------------------------------
+  win_auc                        0.7253
+  win_log_loss                   0.5929
+  win_brier                      0.2025
+  spread_mae                     9.212
+  spread_rmse                    11.553
+  total_mae                      11.383
+  total_rmse                     14.334
+
+BY EDGE BUCKET
+----------------------------------------
+edge_bucket  n_bets  units_won    roi
+      0-1.5      38     11.636 0.3062
+      1.5-3       3      2.727 0.9091
+        3-5       5      2.636 0.5273
+         5+      19      9.636 0.5072
+
+BY TIER
+----------------------------------------
+  tier  n_bets  units_won    roi
+Tier 1      60     24.000 0.4000
+Tier 2       5      2.636 0.5273

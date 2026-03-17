@@ -1,0 +1,26 @@
+# Data files (large / sensitive)
+data/raw/*.parquet
+data/processed/*.parquet
+data/models/*.joblib
+data/models/*.parquet
+outputs/predictions/*.csv
+outputs/backtests/*.parquet
+outputs/backtests/*.json
+outputs/visualizations/*.png
+
+# Keep directory structure
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/models/.gitkeep
+!outputs/predictions/.gitkeep
+!outputs/backtests/.gitkeep
+!outputs/visualizations/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.env
+*.log
+
+# Jupyter
+.ipynb_checkpoints/
