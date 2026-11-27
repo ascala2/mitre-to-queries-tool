@@ -1,0 +1,1 @@
+ALTER TABLE "crawls" ADD COLUMN "start_final_url" text;

@@ -17,6 +17,8 @@ const port = Number(process.env.PORT ?? 3000);
 const hostname = process.env.BIND_HOST ?? '0.0.0.0';
 
 async function main() {
+  // Marker checked by src/instrumentation.ts: production must run through this wrapper.
+  process.env.INDEXSIREN_SERVER = 'server.ts';
   const app = next({ dev: false, hostname, port });
   const handle = app.getRequestHandler();
   await app.prepare();

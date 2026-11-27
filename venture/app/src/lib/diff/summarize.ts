@@ -2,8 +2,8 @@ import type { Rule, Severity } from './engine';
 import { SEVERITY_RANK } from './engine';
 
 interface RuleCopy {
-  /** headline for n affected items */
-  headline: (n: number) => string;
+  /** headline for n affected items (first item available for site-level rules) */
+  headline: (n: number, first?: IssueLike) => string;
   /** why it matters, one sentence */
   impact: string;
   /** short label for tables */
@@ -43,6 +43,12 @@ export const RULE_COPY: Record<Rule, RuleCopy> = {
     label: 'Canonical points to another page',
     headline: (n) => `${pages(n)} now ${v(n, 'declares', 'declare')} a different page as canonical`,
     impact: 'Google treats the affected pages as duplicates and may stop showing them in results.',
+  },
+  site_redirects_offsite: {
+    label: 'Site redirects to another domain',
+    headline: (_n, first) => (first?.after ? `The site now redirects to ${first.after}` : 'The site now redirects to another domain'),
+    impact:
+      'Visitors and Google are sent to a different site. Unless this move was planned (with page-by-page redirects), rankings will move to the other domain or be lost; an expired or hijacked domain looks the same.',
   },
   sitemap_disappeared: {
     label: 'Sitemap missing',
@@ -174,7 +180,7 @@ export function groupIssues(issues: IssueLike[]): IssueGroup[] {
       rule: rule as Rule,
       severity: items[0].severity as Severity,
       count: items.length,
-      headline: copy.headline(items.length),
+      headline: copy.headline(items.length, items[0]),
       impact: copy.impact,
       urls: items.map((i) => i.url).filter((u): u is string => !!u),
       items,

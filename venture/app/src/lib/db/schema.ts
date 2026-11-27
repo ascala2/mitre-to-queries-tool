@@ -131,6 +131,8 @@ export const crawls = pgTable(
     sitemapUrlCount: integer('sitemap_url_count'),
     /** Final URL when the start URL redirected to another host. */
     effectiveUrl: text('effective_url'),
+    /** Where the start URL ended up after redirects (used to detect off-site moves). */
+    startFinalUrl: text('start_final_url'),
     newIssueCount: integer('new_issue_count').notNull().default(0),
     error: text('error'),
     notes: jsonb('notes').$type<string[]>().notNull().default([]),

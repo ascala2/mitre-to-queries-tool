@@ -46,3 +46,14 @@ export function assertProductionConfig(): void {
     throw new Error(`[config] Refusing to start with APP_ENV=production:\n - ${problems.join('\n - ')}\nSet APP_ENV=development for local work.`);
   }
 }
+
+/** In production the web app must be started via `npm start` (server.ts), never bare `next start`. */
+export function assertSupportedServer(): void {
+  if (appEnv() !== 'production') return;
+  if (process.env.INDEXSIREN_SERVER !== 'server.ts') {
+    throw new Error(
+      '[config] Refusing to serve: APP_ENV=production but the app was not started with `npm start` (server.ts). ' +
+        'Bare `next start` lets clients forge X-Forwarded-For and bypass rate limits.',
+    );
+  }
+}

@@ -5,7 +5,7 @@
 import type { CrawlResult, PageSnapshot } from '../crawler/types';
 import { hasNoindex } from '../crawler/extract';
 import { isAllowed, robotsFromResponse } from '../crawler/robots';
-import { hostOf, sameDocumentKey } from '../crawler/url';
+import { hostOf, sameDocumentKey, sameRegistrableDomain } from '../crawler/url';
 import type { Severity } from './engine';
 
 export type AuditRule =
@@ -23,7 +23,8 @@ export type AuditRule =
   | 'missing_h1'
   | 'jsonld_invalid'
   | 'no_sitemap'
-  | 'js_only';
+  | 'js_only'
+  | 'redirects_offsite';
 
 export interface AuditFinding {
   rule: AuditRule;
@@ -203,7 +204,17 @@ export function auditCrawl(startUrl: string, crawl: CrawlResult): AuditResult {
       detail: 'We checked robots.txt and /sitemap.xml. A sitemap helps Google find new pages faster.',
       urls: [],
     });
-  if (home && ok(home) && home.internalLinkCount === 0 && html.length <= 1)
+  const startFinalHost = crawl.site.startFinalUrl ? hostOf(crawl.site.startFinalUrl) : null;
+  const offsite = !!startFinalHost && !sameRegistrableDomain(new URL(startUrl).host, startFinalHost);
+  if (offsite)
+    findings.push({
+      rule: 'redirects_offsite',
+      severity: 'warning',
+      title: `This URL redirects to another domain (${startFinalHost})`,
+      detail: 'We only checked the address you entered. If the move is intended, run the check on the new domain; if not, the redirect is sending visitors and Google elsewhere.',
+      urls: [crawl.site.startFinalUrl!],
+    });
+  if (!offsite && home && ok(home) && home.internalLinkCount === 0 && html.length <= 1)
     findings.push({
       rule: 'js_only',
       severity: 'info',

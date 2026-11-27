@@ -88,6 +88,8 @@ export async function loadSnapshot(crawlId: string): Promise<{ site: SiteSnapsho
       sitemapUrl: c.sitemapUrl,
       sitemapFound: c.sitemapFound ?? false,
       sitemapUrlCount: c.sitemapUrlCount ?? 0,
+      effectiveUrl: c.effectiveUrl,
+      startFinalUrl: c.startFinalUrl,
     },
     pages: pages.map(toSnapshot),
   };
@@ -112,6 +114,7 @@ async function storeResult(crawlId: string, r: CrawlResult) {
       sitemapUrlCount: r.site.sitemapUrlCount,
       notes: r.notes,
       effectiveUrl: r.site.effectiveUrl ?? null,
+      startFinalUrl: r.site.startFinalUrl ?? null,
     })
     .where(eq(schema.crawls.id, crawlId));
 }
@@ -209,6 +212,7 @@ export async function runCrawl(crawlId: string, signal?: AbortSignal) {
         maxPages: limits.pagesPerSite,
         seedUrls: baseline?.pages.map((p) => p.url) ?? [],
         maxDurationMs: crawlBudgetSeconds(limits) * 1000,
+        baselineEffectiveUrl: baseline?.site.effectiveUrl ?? null,
         signal,
         onProgress: async () => {
           if (Date.now() - lastBeat > 15_000) await beat();

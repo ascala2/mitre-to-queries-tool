@@ -5,7 +5,7 @@
 import type { PageSnapshot, SiteSnapshot } from '../crawler/types';
 import { hasNoindex } from '../crawler/extract';
 import { isAllowed, robotsFromResponse } from '../crawler/robots';
-import { hostOf, matchesIgnore, sameDocumentKey } from '../crawler/url';
+import { hostOf, matchesIgnore, sameDocumentKey, sameRegistrableDomain } from '../crawler/url';
 
 export type Severity = 'critical' | 'warning' | 'info';
 
@@ -20,6 +20,7 @@ export type Rule =
   | 'canonical_host_changed'
   | 'canonical_points_elsewhere'
   | 'sitemap_disappeared'
+  | 'site_redirects_offsite'
   // warning
   | 'page_404'
   | 'page_4xx'
@@ -49,6 +50,7 @@ export const RULE_SEVERITY: Record<Rule, Severity> = {
   canonical_host_changed: 'critical',
   canonical_points_elsewhere: 'critical',
   sitemap_disappeared: 'critical',
+  site_redirects_offsite: 'critical',
   page_404: 'warning',
   page_4xx: 'warning',
   page_redirects: 'warning',
@@ -247,6 +249,18 @@ export function diffCrawls(baseline: Snapshot, current: Snapshot, opts: DiffOpti
     }
     if ((bs.robotsTxt ?? '') !== (cs.robotsTxt ?? '') && !changes.some((c) => c.rule.startsWith('robots_'))) {
       changes.push(mk('robots_changed', null, null, null));
+    }
+  }
+
+  // --- start URL now redirects to another site (domain move, expired/hijacked domain, bad redirect)
+  const baseFinal = bs.startFinalUrl ?? bs.effectiveUrl ?? null;
+  const curFinal = cs.startFinalUrl ?? null;
+  if (baseFinal && curFinal) {
+    const bh = hostOf(baseFinal);
+    const ch = hostOf(curFinal);
+    const adoptedHost = bs.effectiveUrl ? hostOf(bs.effectiveUrl) : null;
+    if (bh && ch && ch !== bh && (!sameRegistrableDomain(bh, ch) || (adoptedHost !== null && ch !== adoptedHost))) {
+      changes.push(mk('site_redirects_offsite', null, bh, ch));
     }
   }
 

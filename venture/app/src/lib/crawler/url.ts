@@ -1,4 +1,5 @@
 /** URL helpers shared by crawler and diff engine. */
+import { getDomain } from 'tldts';
 
 /** Normalize for identity: lowercase scheme/host, drop default port, drop fragment, keep path/query. */
 export function normalizeUrl(raw: string, base?: string): string | null {
@@ -101,4 +102,26 @@ export function stripTrackingParams(raw: string): string {
   } catch {
     return raw;
   }
+}
+
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+const bareHost = (h: string) => h.toLowerCase().replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+
+/** Registrable domain (eTLD+1, private suffixes like github.io respected), or null for IPs/localhost. */
+export function registrableDomain(host: string): string | null {
+  return getDomain(bareHost(host), { allowPrivateDomains: true }) ?? null;
+}
+
+/**
+ * Same registrable domain (e.g. example.com / www.example.com / shop.example.com), ignoring port.
+ * Hosts without one (IP literals) only match themselves. Loopback aliases (localhost/127.0.0.1/::1)
+ * match each other; they are SSRF-blocked outside tests, so this only affects local fixtures.
+ */
+export function sameRegistrableDomain(a: string, b: string): boolean {
+  const ha = bareHost(a);
+  const hb = bareHost(b);
+  if (ha === hb) return true;
+  if (LOOPBACK.has(ha) && LOOPBACK.has(hb)) return true;
+  const da = registrableDomain(ha);
+  return !!da && da === registrableDomain(hb);
 }

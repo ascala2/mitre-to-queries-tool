@@ -41,6 +41,8 @@ export interface SiteSnapshot {
   sitemapUrlCount: number;
   /** Set when the start URL redirected to another host and the crawl adopted it. */
   effectiveUrl?: string | null;
+  /** Final URL of the start URL fetch (after redirects); null if not fetched. */
+  startFinalUrl?: string | null;
 }
 
 export interface CrawlResult {

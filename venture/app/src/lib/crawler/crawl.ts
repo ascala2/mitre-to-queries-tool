@@ -1,7 +1,7 @@
 import { safeFetch, LIMITS, type FetchResult } from './fetcher';
 import { extractPage, parseSitemap } from './extract';
 import { isAllowed, robotsFromResponse, rulesFor, type ParsedRobots } from './robots';
-import { looksLikePage, normalizeUrl, sameSiteHost, stripTrackingParams } from './url';
+import { looksLikePage, normalizeUrl, sameRegistrableDomain, sameSiteHost, stripTrackingParams } from './url';
 import type { CrawlResult, PageSnapshot, SiteSnapshot } from './types';
 import { USER_AGENT, isTest } from '../env';
 
@@ -24,6 +24,11 @@ export interface CrawlOptions {
   maxDurationMs?: number;
   /** Abort signal (e.g. pg-boss job expiry); stops the crawl early. */
   signal?: AbortSignal;
+  /**
+   * The URL the baseline crawl adopted when its start URL redirected (crawls.effective_url).
+   * Later crawls never re-home to any other host; they keep checking this one.
+   */
+  baselineEffectiveUrl?: string | null;
 }
 
 const MAX_SITEMAP_CHILDREN = 10;
@@ -126,6 +131,7 @@ export async function crawlSite(opts: CrawlOptions): Promise<CrawlResult> {
   let fetched = 0;
   let start = requestedStart;
   let startLinks: string[] = [];
+  let startFinalUrl: string | null = null;
   const startSnap = emptyPage(requestedStart);
   if (!isAllowed(robotsInfo.parsed, USER_AGENT, requestedStart)) {
     startSnap.status = -1;
@@ -144,10 +150,24 @@ export async function crawlSite(opts: CrawlOptions): Promise<CrawlResult> {
         return host;
       }
     })();
+    startFinalUrl = r.finalUrl;
+    const expectedHost = opts.baselineEffectiveUrl ? new URL(opts.baselineEffectiveUrl).host.toLowerCase() : null;
     if (r.redirectChain.length && finalHost !== host && r.status > 0) {
-      notes.push(`Start URL redirects to ${r.finalUrl}; crawling ${finalHost} instead of ${host}`);
-      start = normalizeUrl(r.finalUrl) ?? requestedStart;
-      host = finalHost;
+      // Adopt the redirect target only when it is the same site (same registrable domain, e.g.
+      // apex -> www) and, on later crawls, only if it is the host the baseline adopted.
+      const adopt = sameRegistrableDomain(host, finalHost) && (!expectedHost || expectedHost === finalHost);
+      if (adopt) {
+        notes.push(`Start URL redirects to ${r.finalUrl}; crawling ${finalHost} instead of ${host}`);
+        start = normalizeUrl(r.finalUrl) ?? requestedStart;
+      } else {
+        notes.push(`Start URL redirects to ${r.finalUrl} (${sameRegistrableDomain(host, finalHost) ? 'a different host than the baseline' : 'a different domain'}); not following it`);
+        if (expectedHost && expectedHost !== host) start = normalizeUrl(opts.baselineEffectiveUrl!) ?? requestedStart; // keep checking the baseline's host
+      }
+    } else if (expectedHost && expectedHost !== host) {
+      start = normalizeUrl(opts.baselineEffectiveUrl!) ?? requestedStart;
+    }
+    if (start !== requestedStart) {
+      host = new URL(start).host.toLowerCase();
       origin = new URL(start).origin;
       robotsInfo = await loadRobots(origin);
     }
@@ -179,6 +199,7 @@ export async function crawlSite(opts: CrawlOptions): Promise<CrawlResult> {
     sitemapFound: false,
     sitemapUrlCount: 0,
     effectiveUrl: start !== requestedStart ? start : null,
+    startFinalUrl,
   };
   const sitemapCandidates = [opts.sitemapUrl, ...robots.sitemaps, origin + '/sitemap.xml'].filter(Boolean) as string[];
   const sitemapPageUrls: string[] = [];
