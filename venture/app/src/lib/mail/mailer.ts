@@ -55,6 +55,11 @@ export function getMailer(): Mailer {
   return mailer;
 }
 
+/** For tests: inject a capturing mailer. */
+export function setMailerForTests(m: Mailer | null) {
+  mailer = m;
+}
+
 /** For tests. */
 export function resetMailerForTests() {
   mailer = null;

@@ -52,10 +52,14 @@ export async function sendLifecycle(kind: LifecycleKind, workspaceId: string, ke
     await getMailer().send({
       to: user.email,
       ...email,
-      headers: {
-        'List-Unsubscribe': `<${appUrl()}/api/email/unsubscribe?u=${user.id}&t=${prefsToken(user.id)}>`,
-        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-      },
+      // Transactional emails (payment failed) can't be unsubscribed from, so they carry no
+      // List-Unsubscribe headers (mailbox providers would show a button that does nothing).
+      headers: TRANSACTIONAL[kind]
+        ? undefined
+        : {
+            'List-Unsubscribe': `<${appUrl()}/api/email/unsubscribe?u=${user.id}&t=${prefsToken(user.id)}>`,
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+          },
     });
   } catch (e) {
     await d.delete(schema.emailLog).where(eq(schema.emailLog.key, key));

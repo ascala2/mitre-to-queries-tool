@@ -171,5 +171,5 @@ export async function addRedirectTargetAction(siteId: string): Promise<void> {
     if (e instanceof UserError) redirect(`/app/sites/${site.id}?settingsError=${encodeURIComponent(e.message.slice(0, 300))}`);
     throw e;
   }
-  redirect(`/app/sites/${created.id}?added=1`);
+  redirect(`/app/sites/${created.id}?added=1&replaced=1`);
 }

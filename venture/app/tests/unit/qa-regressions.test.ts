@@ -43,6 +43,11 @@ describe('H1: no dev mail in production', () => {
     process.env.APP_SECRET = 'change-me-to-a-long-random-string';
     expect(() => assertProductionConfig()).toThrow(/APP_SECRET/);
     process.env.APP_SECRET = 'x'.repeat(32);
+    delete process.env.MAIL_POSTAL_ADDRESS;
+    expect(() => assertProductionConfig()).toThrow(/MAIL_POSTAL_ADDRESS/);
+    process.env.MAIL_POSTAL_ADDRESS = '[Postal address: set MAIL_POSTAL_ADDRESS before sending real email]';
+    expect(() => assertProductionConfig()).toThrow(/MAIL_POSTAL_ADDRESS/);
+    process.env.MAIL_POSTAL_ADDRESS = 'Acme Ltd, 1 Main Street, Springfield 12345';
     expect(() => assertProductionConfig()).not.toThrow();
   });
   it('unset APP_ENV is production', () => {
@@ -56,6 +61,19 @@ describe('H1: no dev mail in production', () => {
     delete process.env.RESEND_API_KEY;
     expect(getMailer()).toBeInstanceOf(DevMailer);
   });
+});
+
+describe('R4-M1: postal address validation', async () => {
+  const { isRealPostalAddress } = await import('@/lib/env');
+  it.each([
+    ['', false],
+    ['TBD', false],
+    ['[Postal address: set MAIL_POSTAL_ADDRESS before sending real email]', false],
+    ['Your postal address here, 123', false],
+    ['123 Example Street, Town', false],
+    ['IndexSiren, 1 Main Street, Springfield 12345, USA', true],
+    ['Hauptstraße 5, 10115 Berlin, Germany', true],
+  ])('%s -> %s', (v, ok) => expect(isRealPostalAddress(v)).toBe(ok));
 });
 
 describe('L1: IPv6 forms embedding IPv4', () => {

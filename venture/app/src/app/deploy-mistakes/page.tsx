@@ -5,6 +5,13 @@ import { SubscribeForm } from '@/components/SubscribeForm';
 import { JsonLd } from '@/components/JsonLd';
 import { getGuide, renderMarkdown, showDrafts } from '@/lib/content';
 import { appUrl } from '@/lib/env';
+import { SUBSCRIBE_ERRORS, type SubscribeErrorCode } from '@/lib/services/subscribers';
+
+/** Only known codes map to (fixed) messages; anything else in the URL is ignored. */
+function subscribeErrorMessage(code: string | undefined): string | undefined {
+  if (!code) return undefined;
+  return Object.hasOwn(SUBSCRIBE_ERRORS, code) ? SUBSCRIBE_ERRORS[code as SubscribeErrorCode] : SUBSCRIBE_ERRORS.error;
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -49,7 +56,7 @@ export default async function DeployMistakes({ searchParams }: { searchParams: P
         <p className="text-sm font-medium text-orange-800">Checklist</p>
         <h1 className="mt-1 text-3xl font-semibold leading-tight tracking-tight">{title}</h1>
         <div className="mt-6 grid gap-3 sm:grid-cols-2">
-          <SubscribeForm status={sp.subscribed} error={sp.subscribeError ? String(sp.subscribeError).slice(0, 200) : undefined} />
+          <SubscribeForm status={sp.subscribed === 'check-email' ? 'check-email' : undefined} error={subscribeErrorMessage(sp.subscribeError)} />
           <div className="rounded-lg border border-slate-200 bg-white p-5">
             <p className="font-medium">Or check a site right now</p>
             <p className="mt-1 text-sm text-slate-600">The free instant check tests most of these mistakes on up to 25 pages. No signup.</p>
@@ -64,7 +71,7 @@ export default async function DeployMistakes({ searchParams }: { searchParams: P
           <p className="mt-10 text-slate-600">{FALLBACK.description}</p>
         )}
         <div className="mt-12">
-          <SubscribeForm status={sp.subscribed} />
+          <SubscribeForm status={sp.subscribed === 'check-email' ? 'check-email' : undefined} />
         </div>
       </article>
     </MarketingShell>

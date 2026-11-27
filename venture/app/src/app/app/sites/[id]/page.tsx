@@ -29,7 +29,7 @@ function pathOf(u: string | null) {
   }
 }
 
-export default async function SitePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ added?: string; saved?: string; settingsError?: string }> }) {
+export default async function SitePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ added?: string; replaced?: string; saved?: string; settingsError?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   const user = await requireUser();
@@ -106,11 +106,21 @@ export default async function SitePage({ params, searchParams }: { params: Promi
             <button className="btn btn-primary btn-sm" data-testid="add-redirect-target">
               Add {offsiteHost} instead
             </button>
-            <span className="ml-3 text-xs text-amber-800">Replaces this site and keeps its name and alert settings.</span>
+            <span className="ml-3 text-xs text-amber-800">
+              Replaces this site. Keeps its name, alert settings, deploy-hook URL and client-report link; check history starts fresh.
+            </span>
           </form>
         </div>
       ) : null}
-      {sp.added ? <Flash kind="success">Site added. We’re taking the baseline now; this page updates when it’s done.</Flash> : null}
+      {sp.replaced ? (
+        <div data-testid="replaced-notice">
+          <Flash kind="success">
+            Replaced the redirecting site with {site.host}. Your deploy-hook URL and client-report link are
+            unchanged (shown below), so CI and clients don’t need updating. Check history starts fresh with the baseline running now.
+          </Flash>
+        </div>
+      ) : null}
+      {sp.added && !sp.replaced ? <Flash kind="success">Site added. We’re taking the baseline now; this page updates when it’s done.</Flash> : null}
       {crawling ? (
         <Flash>
           {site.baselineCrawlId ? 'A check is running…' : 'Taking the baseline crawl…'} Pages are fetched at up to 2 per second.

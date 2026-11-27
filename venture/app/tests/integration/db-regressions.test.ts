@@ -182,6 +182,58 @@ describe.skipIf(!up)('DB regressions', () => {
     expect(w2.plan).toBe('agency_trial');
   });
 
+  it('R4-L4: transactional emails carry no List-Unsubscribe; lifecycle ones do', async () => {
+    const lc = await import('@/lib/mail/lifecycle');
+    const mailer = await import('@/lib/mail/mailer');
+    const sent: { subject: string; headers?: Record<string, string> }[] = [];
+    mailer.setMailerForTests({ send: async (msg) => void sent.push(msg) });
+    try {
+      await lc.sendLifecycle('payment_failed', wsId, `payment_failed:${wsId}:hdr`);
+      await lc.sendLifecycle('trial_ending', wsId, `trial_ending:${wsId}:hdr`);
+    } finally {
+      mailer.setMailerForTests(null);
+    }
+    expect(sent[0].headers?.['List-Unsubscribe']).toBeUndefined();
+    expect(sent[1].headers?.['List-Unsubscribe']).toMatch(/api\/email\/unsubscribe/);
+  });
+
+  it('R4-L1: subscribing an already-confirmed address looks identical and sends nothing', async () => {
+    const subs = await import('@/lib/services/subscribers');
+    const d = m.db.db();
+    const S = m.db.schema;
+    const { eq } = await import('drizzle-orm');
+    expect(await subs.requestSubscription('reader@example.test', '1.1.1.1')).toBe('sent');
+    const [row] = await d.select().from(S.subscribers).where(eq(S.subscribers.email, 'reader@example.test'));
+    await d.update(S.subscribers).set({ status: 'confirmed', confirmTokenHash: null }).where(eq(S.subscribers.id, row.id));
+    const before = (await d.select().from(S.devEmails).where(eq(S.devEmails.to, 'reader@example.test'))).length;
+    expect(await subs.requestSubscription('reader@example.test', '1.1.1.2')).toBe('sent');
+    expect((await d.select().from(S.devEmails).where(eq(S.devEmails.to, 'reader@example.test'))).length).toBe(before);
+    await expect(subs.requestSubscription('not-an-email', '1.1.1.3')).rejects.toMatchObject({ code: 'invalid_email' });
+  });
+
+  it('R4-L3: "Add X instead" keeps the deploy-hook and report secrets', async () => {
+    const d = m.db.db();
+    const S = m.db.schema;
+    const { eq } = await import('drizzle-orm');
+    await d.delete(S.sites).where(eq(S.sites.workspaceId, wsId));
+    await d.update(S.workspaces).set({ plan: 'agency', trialEndsAt: null }).where(eq(S.workspaces.id, wsId));
+    const [old] = await d
+      .insert(S.sites)
+      .values({ workspaceId: wsId, name: 'Old', url: 'https://old-brand.example/', host: 'old-brand.example', deployToken: 'D'.repeat(32), reportToken: 'R'.repeat(32) })
+      .returning();
+    const [c] = await d.insert(S.crawls).values({ siteId: old.id, trigger: 'initial', status: 'done', startFinalUrl: 'http://localhost:4999/' }).returning();
+    await d.update(S.sites).set({ baselineCrawlId: c.id }).where(eq(S.sites.id, old.id));
+    const ws = (await m.ws.getWorkspace(wsId))!;
+    const [fresh] = await d.select().from(S.sites).where(eq(S.sites.id, old.id));
+    const created = await m.sites.replaceWithRedirectTarget(ws, fresh);
+    const [row] = await d.select().from(S.sites).where(eq(S.sites.id, created.id));
+    expect(row.host).toBe('localhost:4999');
+    expect(row.deployToken).toBe('D'.repeat(32));
+    expect(row.reportToken).toBe('R'.repeat(32));
+    expect(row.name).toBe('Old');
+    await d.update(S.workspaces).set({ plan: 'free' }).where(eq(S.workspaces.id, wsId));
+  });
+
   it('M4: parallel add-site requests cannot exceed the plan limit', async () => {
     const d = m.db.db();
     const S = m.db.schema;

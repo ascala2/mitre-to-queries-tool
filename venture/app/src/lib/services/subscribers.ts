@@ -14,15 +14,32 @@ import { UserError } from './sites';
 export const unsubscribeToken = (id: string) => hmac('sub-unsub:' + id).slice(0, 32);
 export const unsubscribeUrl = (id: string) => `${appUrl()}/subscribe/unsubscribe?s=${id}&t=${unsubscribeToken(id)}`;
 
-export async function requestSubscription(rawEmail: string, ip: string, source = 'deploy-mistakes'): Promise<'sent' | 'already'> {
+/** Error codes shown on the page as fixed messages (never free text from the URL). */
+export type SubscribeErrorCode = 'invalid_email' | 'rate_limited' | 'error';
+export const SUBSCRIBE_ERRORS: Record<SubscribeErrorCode, string> = {
+  invalid_email: 'Enter a valid email address.',
+  rate_limited: 'Too many requests. Please try again later.',
+  error: 'Something went wrong. Please try again.',
+};
+export class SubscribeError extends UserError {
+  constructor(public code: SubscribeErrorCode) {
+    super(SUBSCRIBE_ERRORS[code]);
+  }
+}
+
+/**
+ * Request a subscription. Always resolves to 'sent' for valid input, whether or not the address
+ * is already confirmed (no enumeration); already-confirmed addresses get no new email.
+ */
+export async function requestSubscription(rawEmail: string, ip: string, source = 'deploy-mistakes'): Promise<'sent'> {
   const email = normalizeEmail(rawEmail);
-  if (!email) throw new UserError('Enter a valid email address.');
+  if (!email) throw new SubscribeError('invalid_email');
   const ipHash = hmac('ip:' + ip).slice(0, 32);
   const [a, b] = await Promise.all([rateLimit(`sub:ip:${ipHash}`, 5, 3600), rateLimit(`sub:e:${email}`, 3, 86400)]);
-  if (!a.allowed || !b.allowed) throw new UserError('Too many requests. Please try again later.');
+  if (!a.allowed || !b.allowed) throw new SubscribeError('rate_limited');
   const d = db();
   const [existing] = await d.select().from(schema.subscribers).where(eq(schema.subscribers.email, email));
-  if (existing?.status === 'confirmed') return 'already';
+  if (existing?.status === 'confirmed') return 'sent';
   const token = randomToken();
   let id: string;
   if (existing) {

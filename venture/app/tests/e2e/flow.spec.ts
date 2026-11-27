@@ -111,6 +111,15 @@ test('guides render; checklist page captures email with double opt-in', async ({
   const { rows } = await db.query('select status from subscribers where email = $1', [subEmail]);
   expect(rows[0].status).toBe('confirmed');
   await db.end();
+  // R4-L1: an already-confirmed address gets the identical response and no new email
+  await page.goto('/deploy-mistakes');
+  await page.getByLabel('Email address').first().fill(subEmail);
+  await page.getByRole('button', { name: 'Send me the checklist' }).first().click();
+  await expect(page.getByTestId('subscribe-status').first()).toContainText('Check your inbox');
+  // R4-L2: arbitrary text in the URL is never shown; only fixed messages
+  await page.goto('/deploy-mistakes?subscribeError=Your%20account%20is%20locked%2C%20call%20555');
+  await expect(page.getByText('Your account is locked')).toHaveCount(0);
+  await expect(page.getByRole('alert').filter({ hasText: 'Something went wrong' }).first()).toBeVisible();
   // re-using the confirm link does nothing
   await page.goto(link);
   await page.getByRole('button', { name: 'Confirm subscription' }).click();
@@ -320,7 +329,9 @@ test('signup, add site, baseline, bad deploy, alerts, report, billing', async ({
   await page.goto(`/app/sites/${oldId}`);
   await expect(page.getByTestId('offsite-banner')).toContainText('We’re monitoring the redirect only');
   await page.getByTestId('add-redirect-target').click();
-  await page.waitForURL(/\/app\/sites\/[0-9a-f-]{36}\?added=1/);
+  await page.waitForURL(/\/app\/sites\/[0-9a-f-]{36}\?added=1&replaced=1/);
+  await expect(page.getByTestId('replaced-notice')).toContainText('deploy-hook URL and client-report link are');
+  expect(await page.getByTestId('deploy-url').inputValue()).toMatch(new RegExp(`/${'d'.repeat(24)}$`));
   expect(page.url()).not.toContain(oldId);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Old Brand');
   const gone = await db.query('select count(*)::int as n from sites where id = $1', [oldId]);

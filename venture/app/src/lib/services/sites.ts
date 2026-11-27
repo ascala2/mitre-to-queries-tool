@@ -219,7 +219,8 @@ export async function siteOffsiteTarget(site: Site): Promise<string | null> {
 /**
  * Replace a site whose start URL redirects off-domain with a new site for the destination.
  * Validates the destination first (SSRF guard), then deletes the old site (freeing its plan
- * slot) and creates the new one with the same name and alert settings.
+ * slot) and creates the new one with the same name, alert settings, deploy-hook secret and
+ * client-report link. Check history starts fresh (it belonged to the old URL).
  */
 export async function replaceWithRedirectTarget(ws: Workspace, site: Site, userId?: string): Promise<Site> {
   const target = await siteOffsiteTarget(site);
@@ -229,7 +230,15 @@ export async function replaceWithRedirectTarget(ws: Workspace, site: Site, userI
   const created = await createSite(ws, { url: target, name: site.name }, userId);
   await db()
     .update(schema.sites)
-    .set({ slackWebhookUrl: site.slackWebhookUrl, alertEmail: site.alertEmail, alertMinSeverity: site.alertMinSeverity, ignorePatterns: site.ignorePatterns })
+    .set({
+      slackWebhookUrl: site.slackWebhookUrl,
+      alertEmail: site.alertEmail,
+      alertMinSeverity: site.alertMinSeverity,
+      ignorePatterns: site.ignorePatterns,
+      // Keep the same secrets so CI deploy hooks and client report links keep working.
+      deployToken: site.deployToken,
+      reportToken: site.reportToken,
+    })
     .where(eq(schema.sites.id, created.id));
-  return created;
+  return { ...created, deployToken: site.deployToken, reportToken: site.reportToken };
 }

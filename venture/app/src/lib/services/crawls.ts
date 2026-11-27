@@ -106,8 +106,8 @@ async function storeResult(crawlId: string, r: CrawlResult) {
   await d
     .update(schema.crawls)
     .set({
-      status: 'done',
-      finishedAt: new Date(),
+      // status stays 'running' until issues and alerts are processed (see runCrawl), so anyone
+      // waiting for 'done' sees the digest already sent.
       pageCount: r.pages.filter((p) => p.status !== -1).length,
       robotsStatus: r.site.robotsStatus,
       robotsTxt: r.site.robotsTxt,
@@ -258,6 +258,7 @@ export async function runCrawl(crawlId: string, signal?: AbortSignal) {
       const [fresh] = await d.select().from(schema.sites).where(eq(schema.sites.id, site.id));
       await sendDigest({ ws, site: fresh, crawl: { ...crawl, trigger: crawl.trigger }, newIssues, limits });
     }
+    await d.update(schema.crawls).set({ status: 'done', finishedAt: new Date() }).where(eq(schema.crawls.id, crawlId));
   } catch (e) {
     console.error('[crawl] unexpected failure', crawlId, e);
     await fail(`Internal error: ${(e as Error).message}`.slice(0, 500)).catch(() => {});

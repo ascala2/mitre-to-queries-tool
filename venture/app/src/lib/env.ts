@@ -41,6 +41,9 @@ export function assertProductionConfig(): void {
   if (!process.env.RESEND_API_KEY) problems.push('RESEND_API_KEY is required in production (there is no DevMailer in production)');
   const s = process.env.APP_SECRET;
   if (!s || s.length < 16 || s.startsWith('change-me')) problems.push('APP_SECRET must be set to a random string of 16+ chars');
+  if (!isRealPostalAddress(process.env.MAIL_POSTAL_ADDRESS)) {
+    problems.push('MAIL_POSTAL_ADDRESS must be set to your real postal address (shown in every email footer; required by CAN-SPAM/PECR)');
+  }
   if (process.env.SSRF_TEST_ALLOW_HOSTS) console.warn('[config] SSRF_TEST_ALLOW_HOSTS is ignored in production');
   if (problems.length) {
     throw new Error(`[config] Refusing to start with APP_ENV=production:\n - ${problems.join('\n - ')}\nSet APP_ENV=development for local work.`);
@@ -52,8 +55,16 @@ export function assertSupportedServer(): void {
   if (appEnv() !== 'production') return;
   if (process.env.INDEXSIREN_SERVER !== 'server.ts') {
     throw new Error(
-      '[config] Refusing to serve: APP_ENV=production but the app was not started with `npm start` (server.ts). ' +
+      '[config] Refusing to serve: APP_ENV=production but the app was not started with `npm start` (server.ts) or the Docker entrypoint (node -r ./peer-xff.cjs server.js). ' +
         'Bare `next start` lets clients forge X-Forwarded-For and bypass rate limits.',
     );
   }
+}
+
+/** A plausible postal address, not empty and not a template placeholder. */
+export function isRealPostalAddress(v: string | undefined | null): boolean {
+  const s = (v ?? '').trim();
+  if (s.length < 10) return false;
+  if (/^\[|\]$|set MAIL_POSTAL_ADDRESS|placeholder|todo|change[- ]?me|your (postal )?address|example/i.test(s)) return false;
+  return /\d/.test(s) || s.includes(',');
 }

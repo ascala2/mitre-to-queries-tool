@@ -6,11 +6,7 @@ export function SubscribeForm({ status, error, back = '/deploy-mistakes' }: { st
       <p className="mt-1 text-sm text-slate-600">A printable copy, plus an occasional note when we publish a new guide. No spam; unsubscribe from any email.</p>
       {status === 'check-email' ? (
         <p className="mt-3 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900" data-testid="subscribe-status">
-          Check your inbox and click the confirmation link to finish.
-        </p>
-      ) : status === 'already' ? (
-        <p className="mt-3 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900" data-testid="subscribe-status">
-          You’re already subscribed.
+          Check your inbox. If you aren’t subscribed yet, click the confirmation link to finish.
         </p>
       ) : (
         <form method="post" action="/api/subscribe" className="mt-3 flex flex-col gap-2 sm:flex-row">
