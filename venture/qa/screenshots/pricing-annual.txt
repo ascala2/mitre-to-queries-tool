@@ -1,0 +1,109 @@
+IndexSiren
+How it works
+Pricing
+FAQ
+Sign in
+Pricing
+
+Priced by number of client sites. Every plan includes deploy-webhook crawls and severity-ranked alerts. Cancel any time from the billing portal.
+
+Monthly
+Annual · 2 months free
+Free
+$0
+✓
+1 site
+✓
+100 pages per site
+✓
+Weekly scheduled crawl
+✓
+1 deploy-webhook crawl per day
+✓
+Email alerts (one digest per crawl)
+Start free
+Freelancer
+$15.83/mo
+$190 billed yearly
+✓
+5 sites
+✓
+500 pages per site
+✓
+Daily scheduled crawl
+✓
+Deploy-webhook crawls
+✓
+Email alerts (one digest per crawl)
+✓
+Slack alerts
+✓
+Client report pages (IndexSiren-branded)
+Choose Freelancer
+Agency
+14-day free trial
+$40.83/mo
+$490 billed yearly
+✓
+25 sites
+✓
+2,000 pages per site
+✓
+Daily scheduled crawl
+✓
+Deploy-webhook crawls
+✓
+Email alerts (one digest per crawl)
+✓
+Slack alerts
+✓
+Unbranded client report pages
+✓
+Multi-client dashboard
+Start 14-day trial
+Studio
+$82.50/mo
+$990 billed yearly
+✓
+75 sites
+✓
+5,000 pages per site
+✓
+Daily scheduled crawl
+✓
+Deploy-webhook crawls
+✓
+Email alerts (one digest per crawl)
+✓
+Slack alerts
+✓
+Unbranded client report pages
+✓
+Multi-client dashboard
+✓
+Priority crawl queue
+Choose Studio
+
+Every new account starts with a 14-day Agency trial. No card required. When it ends you drop to Free unless you pick a plan.
+
+Details
+
+Pages per site is the crawl cap for each check. IndexSiren starts from the homepage, the pages it saw last time, and your sitemap, then follows internal links until it hits the cap.
+
+Deploy webhooks: every site gets a secret URL. Free plans can trigger one deploy crawl per day; paid plans can trigger crawls on each deploy (fair-use limits of 24–96 per site per day).
+
+Client report pages are private, unguessable links you can send to a client showing the last 7 and 30 days of monitoring. Freelancer reports carry a small “Monitored by IndexSiren” footer; Agency and Studio reports are unbranded.
+
+Prices in USD, excluding any applicable taxes.
+
+IndexSiren
+
+A smoke detector for your SEO, built for freelancers and small agencies who look after client sites.
+
+Pricing
+IndexSirenBot
+Privacy (draft)
+Terms (draft)
+Sign in
+Contact
+© 2026 IndexSiren

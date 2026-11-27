@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Re-run the QA suite. Assumes: Postgres running, stripe-mock on :12111 (docker run -d -p 12111:12111 stripe/stripe-mock),
+# `npm run build` done in venture/app, and these /etc/hosts lines (local-only names used by the SSRF tests):
+#   127.0.0.1 loopback.qa-ssrf.test | 10.0.0.7 ten.qa-ssrf.test | 169.254.169.254 metadata.qa-ssrf.test
+#   192.168.1.5 lan.qa-ssrf.test | ::1 v6loop.qa-ssrf.test | 127.0.0.1 redirector.qa-ssrf.test | 93.184.215.14 public.qa-ssrf.test
+# Instances: :3200 APP_ENV=test, :3300 APP_ENV=development, :3400 APP_ENV=test + Stripe (via logging proxy :12112), worker (test).
+set -euo pipefail
+QA="$(cd "$(dirname "$0")/.." && pwd)"
+APP="$QA/../app"
+LOGS="${QA_LOGS:-/tmp/indexsiren-qa}"
+mkdir -p "$LOGS"
+ln -sfn ../app/node_modules "$QA/node_modules"
+sudo -u postgres createdb -O indexsiren indexsiren_qa_test 2>/dev/null || true
+cd "$APP"
+source "$QA/scripts/env-qa.sh"
+npx tsx scripts/migrate.ts
+node "$QA/scripts/qa-fixture.mjs" 4500 >"$LOGS/fixture.log" 2>&1 &
+node "$QA/scripts/stripe-log-proxy.mjs" 12112 http://localhost:12111 "$LOGS/stripe-req.jsonl" >"$LOGS/proxy.log" 2>&1 &
+npx next start -p 3200 >"$LOGS/app.log" 2>&1 &
+npx tsx src/worker/index.ts >"$LOGS/worker.log" 2>&1 &
+APP_ENV=development APP_URL=http://localhost:3300 npx next start -p 3300 >"$LOGS/appdev.log" 2>&1 &
+APP_URL=http://localhost:3400 STRIPE_SECRET_KEY=sk_test_qa STRIPE_API_BASE=http://localhost:12112 \
+  STRIPE_PRICE_FREELANCER_MONTHLY=price_fm STRIPE_PRICE_FREELANCER_ANNUAL=price_fa STRIPE_PRICE_AGENCY_MONTHLY=price_am \
+  STRIPE_PRICE_AGENCY_ANNUAL=price_aa STRIPE_PRICE_STUDIO_MONTHLY=price_sm STRIPE_PRICE_STUDIO_ANNUAL=price_sa \
+  npx next start -p 3400 >"$LOGS/appstripe.log" 2>&1 &
+sleep 10
+export STRIPE_LOG="$LOGS/stripe-req.jsonl"
+node "$QA/scripts/t-auth-idor.mjs"
+node "$QA/scripts/t-idor-control.mjs"
+node "$QA/scripts/t-sites-limits.mjs"
+APP_ENV=development npx tsx "$QA/scripts/t-ssrf.mts"
+for e in production development "" TEST; do APP_ENV=$e SSRF_TEST_ALLOW_HOSTS=127.0.0.1,localhost npx tsx "$QA/scripts/t-ssrf.mts" --allowlist-check; done
+APP_ENV=test SSRF_TEST_ALLOW_HOSTS=redirector.qa-ssrf.test npx tsx "$QA/scripts/t-ssrf-redirect.mts"
+node "$QA/scripts/t-instant-ssrf-http.mjs"   # makes ~1 instant check against https://example.com
+npx tsx "$QA/scripts/t-crawler.mts" basic mutations robots5xx crawldelay traps apexwww huge slow
+npx tsx "$QA/scripts/t-crawler.mts" bomb      # allocates ~2 GB
+npx tsx "$QA/scripts/t-crawler.mts" drip      # ~5 minutes
+node "$QA/scripts/t-diff-alerts.mjs"
+node "$QA/scripts/t-billing.mjs"
+npx tsx "$QA/scripts/t-trial.mts"
+node "$QA/scripts/t-report.mjs"
+node "$QA/scripts/t-instant-cap.mjs"
+node "$QA/scripts/t-stuck-crawl.mjs"
+node "$QA/scripts/t-metrics.mjs"
+node "$QA/scripts/pw-landing-ux.mjs"
+node "$QA/scripts/pw-nojs-settings.mjs" || true   # demonstrates the no-JS settings hang

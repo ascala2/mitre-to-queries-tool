@@ -1,0 +1,10 @@
+# Source me: environment for the QA instance (APP_ENV=test, own DB, own ports)
+export APP_ENV=test
+export DATABASE_URL=postgres://indexsiren:indexsiren@localhost:5432/indexsiren_qa_test
+export APP_URL=http://localhost:3200
+export APP_SECRET=qa-secret-0123456789abcdef-qa
+export SSRF_TEST_ALLOW_HOSTS=127.0.0.1,localhost
+export STRIPE_SECRET_KEY=
+export STRIPE_WEBHOOK_SECRET=whsec_qa_secret
+export RESEND_API_KEY=
+export CRAWL_RPS=50

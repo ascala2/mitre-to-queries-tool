@@ -1,0 +1,213 @@
+IndexSiren
+How it works
+Pricing
+FAQ
+Sign in
+
+SEO regression monitoring for agencies and freelancers
+
+Catch the deploy that breaks your client’s SEO — before Google does.
+
+IndexSiren crawls each site after every deploy and on a schedule, compares it with the last good state, and tells you in plain English when something important changed: a stray noindex, a robots.txt block, a canonical pointing at staging, money pages returning 404.
+
+Run free check
+
+No signup. Checks up to 25 pages once, politely, as IndexSirenBot.
+
+Or start a 14-day Agency trial — no card required.
+
+Example digest · [Critical] client-site.com: 2 critical, 1 warning
+
+IndexSiren found new SEO problems on client-site.com after a deploy.
+
+CRITICAL
+12 pages became noindex
+Google will drop the affected pages from search results the next time it crawls them.
+CRITICAL
+3 pages now declare a canonical on a different host
+Google may index the other host (often staging) and drop these pages.
+WARNING
+1 page that used to load now returns 404
+Links and rankings pointing at it are lost unless it’s restored or redirected.
+
+Illustrative example, not a real customer.
+
+How it works
+1. Add a site
+
+Paste the URL (and a sitemap if it has one). We take a baseline: status, titles, meta, canonicals, robots directives, hreflang, structured data, robots.txt and sitemap for every page we find.
+
+2. Hook it to deploys
+
+Add one line to Vercel, Netlify, GitHub Actions or any CI. Each deploy triggers a crawl. Scheduled crawls run daily (weekly on Free) as a safety net.
+
+3. Get one clear digest
+
+If something important changed, you get one email or Slack message with what broke, which pages, and why it matters. Nothing changed? Nothing sent.
+
+Deploy hook example (GitHub Actions step)
+
+- name: Tell IndexSiren about the deploy
+  run: curl -fsS -X POST "$INDEXSIREN_DEPLOY_HOOK"
+What IndexSiren detects
+
+Severity is about search impact, not page count. Critical means “this can remove pages from Google”. Changes to pages that were already broken or noindexed don’t alert.
+
+CRITICAL
+–
+A page that was indexable is now noindex (meta robots or X-Robots-Tag)
+–
+robots.txt now blocks the whole site, or paths that used to be crawlable
+–
+An indexable page now returns a 5xx server error
+–
+A canonical now points to another host (hello, staging) or to a different page
+–
+The XML sitemap disappeared
+WARNING
+–
+A page that returned 200 now 404s, 410s or redirects
+–
+Title, meta description or H1 removed
+–
+Structured data (JSON-LD) became invalid or was removed
+–
+hreflang annotations removed
+–
+robots.txt starts returning errors
+INFO
+–
+Title and meta description edits
+–
+New pages
+–
+Visible text changes
+–
+robots.txt edits that block nothing new
+
+Also recorded on every crawl: redirect chains, internal link counts, content hashes, robots.txt contents and sitemap size, so you can see exactly what changed and when.
+
+Where it fits
+
+IndexSiren doesn’t replace your audit tool. It sits beside it as an alarm for regressions.
+
+	URL-list monitors	Site audit suites	IndexSiren
+Coverage	The URLs you list	Whole site	Whole site, up to plan cap
+When it runs	On a schedule	On a schedule	On every deploy + schedule
+Output	Per-URL change alerts	Health score and issue list	Severity-ranked diff vs. last good state
+Client-facing	Varies	PDF exports	Shareable report page per site
+Typical price for ~25 sites	Per-URL pricing	Often $100+/mo	$49/mo
+Pricing
+
+Simple plans by number of sites. Deploy webhooks on every plan.
+
+Monthly
+Annual · 2 months free
+Free
+$0
+✓
+1 site
+✓
+100 pages per site
+✓
+Weekly scheduled crawl
+✓
+1 deploy-webhook crawl per day
+✓
+Email alerts (one digest per crawl)
+Start free
+Freelancer
+$19/mo
+✓
+5 sites
+✓
+500 pages per site
+✓
+Daily scheduled crawl
+✓
+Deploy-webhook crawls
+✓
+Email alerts (one digest per crawl)
+✓
+Slack alerts
+✓
+Client report pages (IndexSiren-branded)
+Choose Freelancer
+Agency
+14-day free trial
+$49/mo
+✓
+25 sites
+✓
+2,000 pages per site
+✓
+Daily scheduled crawl
+✓
+Deploy-webhook crawls
+✓
+Email alerts (one digest per crawl)
+✓
+Slack alerts
+✓
+Unbranded client report pages
+✓
+Multi-client dashboard
+Start 14-day trial
+Studio
+$99/mo
+✓
+75 sites
+✓
+5,000 pages per site
+✓
+Daily scheduled crawl
+✓
+Deploy-webhook crawls
+✓
+Email alerts (one digest per crawl)
+✓
+Slack alerts
+✓
+Unbranded client report pages
+✓
+Multi-client dashboard
+✓
+Priority crawl queue
+Choose Studio
+
+Every new account starts with a 14-day Agency trial. No card required. When it ends you drop to Free unless you pick a plan.
+
+Questions
+Doesn’t Search Console / Ahrefs do this?
++
+How is this different from URL-list monitors?
++
+Will I get flooded with alerts?
++
+Does it render JavaScript?
++
+Is the crawler polite?
++
+Do I need to verify site ownership?
++
+What happens after the 14-day trial?
++
+Check a site now
+
+See what IndexSiren finds on one of your client sites today. Takes about a minute.
+
+Run free check
+
+No signup. Checks up to 25 pages once, politely, as IndexSirenBot.
+
+IndexSiren
+
+A smoke detector for your SEO, built for freelancers and small agencies who look after client sites.
+
+Pricing
+IndexSirenBot
+Privacy (draft)
+Terms (draft)
+Sign in
+Contact
+© 2026 IndexSiren
