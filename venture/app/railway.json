@@ -5,8 +5,8 @@
     "dockerfilePath": "Dockerfile"
   },
   "deploy": {
-    "startCommand": "node_modules/.bin/tsx server.ts",
-    "preDeployCommand": ["node_modules/.bin/tsx scripts/migrate.ts"],
+    "startCommand": "node -r ./peer-xff.cjs server.js",
+    "preDeployCommand": ["node dist/migrate.mjs"],
     "healthcheckPath": "/api/health",
     "healthcheckTimeout": 60,
     "restartPolicyType": "ON_FAILURE",

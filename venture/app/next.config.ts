@@ -21,6 +21,9 @@ const csp = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Self-contained server bundle (.next/standalone) for the slim Docker image.
+  output: 'standalone',
+  outputFileTracingRoot: import.meta.dirname,
   serverExternalPackages: ['pg', 'pg-boss', 'undici', 'cheerio'],
   async redirects() {
     return [

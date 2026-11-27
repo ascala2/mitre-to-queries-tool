@@ -41,12 +41,12 @@ services:
 
   migrate:
     <<: *app
-    command: ["node_modules/.bin/tsx", "scripts/migrate.ts"]
+    command: ["node", "dist/migrate.mjs"]
     restart: "no"
 
   web:
     <<: *app
-    command: ["node_modules/.bin/tsx", "server.ts"]
+    command: ["node", "-r", "./peer-xff.cjs", "server.js"]
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -55,7 +55,7 @@ services:
 
   worker:
     <<: *app
-    command: ["node_modules/.bin/tsx", "src/worker/index.ts"]
+    command: ["node", "dist/worker.mjs"]
     healthcheck:
       disable: true
     depends_on:

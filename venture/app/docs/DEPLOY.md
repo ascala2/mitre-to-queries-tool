@@ -4,11 +4,13 @@ This guide is for the owner. It covers **Railway** (recommended), with a **singl
 
 | Process | Command | Notes |
 |---|---|---|
-| web | `node_modules/.bin/tsx server.ts` | Next.js behind a small wrapper that appends the real peer IP to `X-Forwarded-For`. Healthcheck: `GET /api/health` (checks the DB). |
-| worker | `node_modules/.bin/tsx src/worker/index.ts` | Crawls, instant checks, scheduler, lifecycle emails (pg-boss on the same Postgres). No HTTP port. |
-| release | `node_modules/.bin/tsx scripts/migrate.ts` | SQL migrations and the pg-boss schema. Run it before every deploy. It is idempotent. |
+| web (default) | `node -r ./peer-xff.cjs server.js` | Next.js standalone server. The preload appends the real peer IP to `X-Forwarded-For`. Healthcheck: `GET /api/health` (checks the DB). |
+| worker | `node dist/worker.mjs` | Crawls, instant checks, scheduler, lifecycle emails (pg-boss on the same Postgres). No HTTP port. |
+| release | `node dist/migrate.mjs` | SQL migrations and the pg-boss schema. Run it before every deploy. It is idempotent. |
 
-With `APP_ENV=production`, both processes **refuse to start** until `RESEND_API_KEY` and a real `APP_SECRET` are set. Bare `next start` is also refused. This is intentional.
+The image is about 300 MB: Alpine, Next.js standalone output and esbuild bundles, with no dev dependencies.
+
+With `APP_ENV=production`, both processes **refuse to start** until `RESEND_API_KEY`, a real `APP_SECRET` and a real `MAIL_POSTAL_ADDRESS` are set. Bare `next start` / `node server.js` without the preload is also refused. This is intentional.
 
 ---
 
@@ -48,7 +50,7 @@ Set these on **both** web and worker. Railway's **Shared Variables** let you def
 | `TRUSTED_PROXY_HOPS` | `2` | Railway's edge proxy sits in front of the app. |
 | `RESEND_API_KEY` | `re_…` | Required; the app won't start without it. |
 | `MAIL_FROM` | `IndexSiren <alerts@indexsiren.com>` | The domain must be verified in Resend. |
-| `MAIL_POSTAL_ADDRESS` | your business postal address | Required by anti-spam law; shown in every email footer. |
+| `MAIL_POSTAL_ADDRESS` | your business postal address | Required by anti-spam law; shown in every email footer. The app refuses to start without a real one (placeholders are rejected). |
 | `STRIPE_SECRET_KEY` | `sk_test_…`, then `sk_live_…` after approval | Restricted key recommended. |
 | `STRIPE_WEBHOOK_SECRET` | `whsec_…` | From step 7. |
 | `STRIPE_PRICE_FREELANCER_MONTHLY` … `STRIPE_PRICE_STUDIO_ANNUAL` | `price_…` (6 values) | Printed by `npm run stripe:setup`. |
@@ -57,7 +59,7 @@ Set these on **both** web and worker. Railway's **Shared Variables** let you def
 
 Do **not** set `SSRF_TEST_ALLOW_HOSTS` in production. The app ignores it there anyway.
 
-Deploy both services. Check the web service's **Deploy logs**: you should see `[migrate] done` and then `[web] listening on http://0.0.0.0:3000`. The worker's logs should show `IndexSiren worker running`. Open `https://<railway-domain>/api/health` and expect `{"ok":true,"db":true}`.
+Deploy both services. Check the web service's **Deploy logs**: you should see `[migrate] done` and then Next.js `Ready`. The worker's logs should show `IndexSiren worker running`. Open `https://<railway-domain>/api/health` and expect `{"ok":true,"db":true}`.
 
 ## 4. Smoke test
 
@@ -135,10 +137,16 @@ Nightly backup (crontab):
 
 ## Local image check
 
+`APP_URL` is used at **build** time (canonical URLs baked into static pages) and at **run** time (sitemap, robots, email links). Pass the same value to both.
+
 ```bash
-docker build -t indexsiren .
-# Refuses to start (no Resend key), by design:
-docker run --rm -e DATABASE_URL=... -e APP_SECRET=$(openssl rand -hex 24) indexsiren
-# Serves when the required values are present:
-docker run --rm --network host -e PORT=3000 -e DATABASE_URL=postgres://... -e APP_SECRET=... -e RESEND_API_KEY=re_dummy indexsiren
+docker build --build-arg APP_URL=http://localhost:3000 -t indexsiren .
+# Refuses to start (no Resend key / postal address), by design:
+docker run --rm -e APP_URL=http://localhost:3000 -e DATABASE_URL=... -e APP_SECRET=$(openssl rand -hex 24) indexsiren
+# Serves when the required values are present (run migrations first):
+docker run --rm --network host -e DATABASE_URL=postgres://... indexsiren node dist/migrate.mjs
+docker run --rm --network host -e PORT=3000 -e APP_URL=http://localhost:3000 -e DATABASE_URL=postgres://... \
+  -e APP_SECRET=... -e RESEND_API_KEY=re_dummy -e MAIL_POSTAL_ADDRESS="Your Co, 1 Main St, City 12345" indexsiren
+docker run --rm --network host -e DATABASE_URL=postgres://... -e APP_URL=http://localhost:3000 -e APP_SECRET=... \
+  -e RESEND_API_KEY=re_dummy -e MAIL_POSTAL_ADDRESS="Your Co, 1 Main St, City 12345" indexsiren node dist/worker.mjs
 ```
