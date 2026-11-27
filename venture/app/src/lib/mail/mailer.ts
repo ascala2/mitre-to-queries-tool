@@ -1,0 +1,54 @@
+import { db, schema } from '../db';
+import { isDevLike } from '../env';
+import { BRAND } from '../brand';
+
+export interface MailMessage {
+  to: string;
+  subject: string;
+  text: string;
+  html?: string;
+}
+
+export interface Mailer {
+  send(msg: MailMessage): Promise<void>;
+}
+
+/** Sends via the Resend HTTP API. */
+export class ResendMailer implements Mailer {
+  constructor(
+    private apiKey: string,
+    private from = process.env.MAIL_FROM ?? `${BRAND.name} <alerts@${BRAND.domain}>`,
+  ) {}
+  async send(msg: MailMessage) {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${this.apiKey}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ from: this.from, to: [msg.to], subject: msg.subject, text: msg.text, html: msg.html }),
+    });
+    if (!res.ok) throw new Error(`Resend error ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  }
+}
+
+/** Dev/test: logs to console and stores in dev_emails so tests can read magic links. */
+export class DevMailer implements Mailer {
+  async send(msg: MailMessage) {
+    console.log(`\n[DevMailer] to=${msg.to} subject=${msg.subject}\n${msg.text}\n`);
+    await db().insert(schema.devEmails).values({ to: msg.to.toLowerCase(), subject: msg.subject, text: msg.text, html: msg.html ?? null });
+  }
+}
+
+let mailer: Mailer | null = null;
+export function getMailer(): Mailer {
+  if (mailer) return mailer;
+  const key = process.env.RESEND_API_KEY;
+  if (key) mailer = new ResendMailer(key);
+  else if (isDevLike()) mailer = new DevMailer();
+  else {
+    // Production without a key: log only (never silently store emails in prod DB).
+    mailer = { send: async (m) => console.warn(`[mail] RESEND_API_KEY missing; dropped email to ${m.to}: ${m.subject}`) };
+  }
+  return mailer;
+}
+
+/** Minimal HTML escaping for templated emails. */
+export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);

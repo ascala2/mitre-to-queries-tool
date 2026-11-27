@@ -1,0 +1,56 @@
+/**
+ * Background worker: crawls, instant checks, and the scheduler tick.
+ * Run with `npm run worker`. Separate process from the Next.js app.
+ */
+import '../lib/loadenv';
+import { PgBoss } from 'pg-boss';
+import { databaseUrl, isTest } from '../lib/env';
+import { QUEUES, ensureQueues } from '../lib/queue';
+import { runCrawl } from '../lib/services/crawls';
+import { runInstantCheck } from '../lib/services/instant';
+import { expireTrials, scheduleDueCrawls } from '../lib/services/scheduler';
+import { BRAND } from '../lib/brand';
+
+async function main() {
+  const boss = new PgBoss({ connectionString: databaseUrl(), max: 6 });
+  boss.on('error', (e) => console.error('[worker] pg-boss error', e));
+  await boss.start();
+  await ensureQueues(boss);
+
+  const poll = isTest() ? 0.5 : 2;
+
+  await boss.work<{ crawlId: string }>(QUEUES.crawl, { localConcurrency: 3, pollingIntervalSeconds: poll }, async (jobs) => {
+    for (const job of jobs) {
+      const t = Date.now();
+      console.log(`[worker] crawl ${job.data.crawlId} start`);
+      await runCrawl(job.data.crawlId);
+      console.log(`[worker] crawl ${job.data.crawlId} done in ${Date.now() - t}ms`);
+    }
+  });
+
+  await boss.work<{ id: string }>(QUEUES.instant, { localConcurrency: 3, pollingIntervalSeconds: poll }, async (jobs) => {
+    for (const job of jobs) await runInstantCheck(job.data.id);
+  });
+
+  await boss.work(QUEUES.tick, { pollingIntervalSeconds: poll }, async () => {
+    const expired = await expireTrials();
+    const queued = await scheduleDueCrawls();
+    if (expired || queued) console.log(`[worker] tick: ${expired} trials expired, ${queued} crawls queued`);
+  });
+  // Every 15 minutes: plan frequency (weekly free / daily paid) is applied inside the tick.
+  await boss.schedule(QUEUES.tick, '*/15 * * * *');
+
+  console.log(`[worker] ${BRAND.name} worker running`);
+  const stop = async () => {
+    console.log('[worker] stopping');
+    await boss.stop({ graceful: true, timeout: 20_000 });
+    process.exit(0);
+  };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
