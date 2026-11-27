@@ -80,3 +80,25 @@ export function matchesIgnore(url: string, patterns: string[]): boolean {
     return globToRegex(pat).test(target);
   });
 }
+
+/** Same site for crawling purposes: identical host, or hosts that differ only by a leading "www.". */
+export function sameSiteHost(a: string, b: string): boolean {
+  const k = (h: string) => h.toLowerCase().replace(/^www\./, '');
+  return k(a) === k(b);
+}
+
+const TRACKING_PARAMS = /^(utm_[a-z_]+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|_ga|_gl|yclid|igshid)$/i;
+
+/** Drop common tracking parameters so the same page isn't crawled many times. */
+export function stripTrackingParams(raw: string): string {
+  try {
+    const u = new URL(raw);
+    if (!u.search) return raw;
+    const keep = [...u.searchParams.entries()].filter(([k]) => !TRACKING_PARAMS.test(k));
+    if (keep.length === [...u.searchParams.keys()].length) return raw;
+    u.search = keep.length ? '?' + new URLSearchParams(keep).toString() : '';
+    return u.toString();
+  } catch {
+    return raw;
+  }
+}

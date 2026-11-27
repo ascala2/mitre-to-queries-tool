@@ -11,7 +11,7 @@ import { groupIssues, RULE_COPY } from '@/lib/diff/summarize';
 import type { Rule } from '@/lib/diff/engine';
 import { SeverityBadge, StatusBadge, fmtDate, timeAgo, Flash } from '@/components/ui';
 import { AutoRefresh } from '@/components/AutoRefresh';
-import { acceptBaselineAction, crawlNowAction, ignoreUrlAction, snoozeAction, unsnoozeAction, deleteSiteAction, rotateDeployTokenAction } from '../../actions';
+import { acceptBaselineAction, crawlNowAction, ignoreUrlAction, snoozeAction, unsnoozeAction, deleteSiteAction, rotateDeployTokenAction, rotateReportTokenAction } from '../../actions';
 import { SettingsForm } from './SettingsForm';
 import { DeploySnippets } from './DeploySnippets';
 
@@ -29,7 +29,7 @@ function pathOf(u: string | null) {
   }
 }
 
-export default async function SitePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ added?: string }> }) {
+export default async function SitePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ added?: string; saved?: string; settingsError?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   const user = await requireUser();
@@ -58,17 +58,17 @@ export default async function SitePage({ params, searchParams }: { params: Promi
   const byId = new Map(open.map((i) => [i.id, i]));
 
   return (
-    <div className="space-y-8">
+    <div className="min-w-0 space-y-8 overflow-x-clip">
       {crawling ? <AutoRefresh seconds={2} /> : null}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <Link href="/app" className="text-sm text-slate-500 hover:text-slate-800">
             ← Sites
           </Link>
-          <h1 className="mt-1 flex items-center gap-3 text-2xl font-semibold tracking-tight">
+          <h1 className="mt-1 flex flex-wrap items-center gap-3 text-2xl font-semibold tracking-tight break-all">
             {site.name} <StatusBadge status={site.status} />
           </h1>
-          <a href={site.url} className="text-sm text-slate-500 hover:underline" rel="noreferrer noopener" target="_blank">
+          <a href={site.url} className="break-all text-sm text-slate-600 hover:underline" rel="noreferrer noopener" target="_blank">
             {site.url}
           </a>
           <p className="mt-1 text-xs text-slate-500">
@@ -266,9 +266,16 @@ export default async function SitePage({ params, searchParams }: { params: Promi
                 {reportUrl}
               </code>
             </div>
-            <a className="btn btn-secondary" href={reportUrl} target="_blank" rel="noreferrer">
-              Open report
-            </a>
+            <div className="flex gap-2">
+              <a className="btn btn-secondary" href={reportUrl} target="_blank" rel="noreferrer">
+                Open report
+              </a>
+              <form action={rotateReportTokenAction.bind(null, site.id)}>
+                <button className="btn btn-ghost" data-testid="rotate-report" title="Create a new link; the old link stops working">
+                  Rotate link
+                </button>
+              </form>
+            </div>
           </div>
         ) : (
           <p className="mt-2 text-sm text-slate-600">
@@ -283,6 +290,8 @@ export default async function SitePage({ params, searchParams }: { params: Promi
         <SettingsForm
           siteId={site.id}
           slackAllowed={limits.slack}
+          saved={sp.saved === '1'}
+          error={sp.settingsError ? String(sp.settingsError).slice(0, 300) : undefined}
           initial={{
             name: site.name,
             sitemapUrl: site.sitemapUrl ?? '',

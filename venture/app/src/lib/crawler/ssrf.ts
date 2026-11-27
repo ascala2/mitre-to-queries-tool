@@ -37,6 +37,15 @@ const v6: [string, number][] = [
   ['ff00::', 8],
   ['2001:db8::', 32],
   ['100::', 64],
+  // IPv4-compatible (deprecated) ::a.b.c.d, and SIIT IPv4-translated ::ffff:0:a.b.c.d
+  ['::', 96],
+  ['::ffff:0:0:0', 96],
+  // Local-use NAT64 prefix (RFC 8215)
+  ['64:ff9b:1::', 48],
+  // 6to4 relay anycast / Teredo / ORCHID are not needed by a crawler
+  ['2001::', 32],
+  ['2001:10::', 28],
+  ['2002::', 16],
 ];
 for (const [a, p] of v6) blocked.addSubnet(a, p, 'ipv6');
 
@@ -67,7 +76,7 @@ export function isBlockedIp(ip: string): boolean {
   if (fam === 4) return blocked.check(ip, 'ipv4');
   if (fam === 6) {
     const e = embeddedV4(ip);
-    if (e) return blocked.check(e, 'ipv4');
+    if (e && blocked.check(e, 'ipv4')) return true;
     return blocked.check(ip, 'ipv6');
   }
   return true; // not an IP at all: refuse

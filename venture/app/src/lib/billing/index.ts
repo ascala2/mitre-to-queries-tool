@@ -167,6 +167,9 @@ export async function applyStripeEvent(event: Stripe.Event, store: BillingStore)
       const sub = event.data.object as Stripe.Subscription;
       const ws = await store.findWorkspace({ id: sub.metadata?.workspace_id, subscriptionId: sub.id, customerId: idOf(sub.customer as never) });
       if (!ws) return { handled: false, note: 'workspace not found' };
+      if (ws.stripeSubscriptionId && ws.stripeSubscriptionId !== sub.id) {
+        return { handled: false, note: 'ignored: not the workspace\'s current subscription' };
+      }
       const priceId = sub.items?.data?.[0]?.price?.id;
       const fromPrice = planFromPriceId(priceId);
       const plan = fromPrice?.plan ?? (isPaidPlan(sub.metadata?.plan) ? sub.metadata.plan : null);
@@ -193,13 +196,16 @@ export async function applyStripeEvent(event: Stripe.Event, store: BillingStore)
       const sub = event.data.object as Stripe.Subscription;
       const ws = await store.findWorkspace({ id: sub.metadata?.workspace_id, subscriptionId: sub.id, customerId: idOf(sub.customer as never) });
       if (!ws) return { handled: false, note: 'workspace not found' };
+      // Deleting an old/duplicate subscription must not downgrade a workspace paying via another one.
+      if (ws.stripeSubscriptionId !== sub.id) return { handled: false, note: 'ignored: not the workspace\'s current subscription' };
       await store.updateWorkspace(ws.id, { plan: 'free', subscriptionStatus: 'canceled', stripeSubscriptionId: null, billingInterval: null });
       await store.track('subscription_canceled', ws.id);
       return { handled: true, note: 'downgraded to free' };
     }
     case 'invoice.payment_failed': {
-      const inv = event.data.object as Stripe.Invoice;
-      const ws = await store.findWorkspace({ customerId: idOf(inv.customer as never) });
+      const inv = event.data.object as Stripe.Invoice & { subscription?: string | { id: string } | null };
+      const subId = idOf(inv.subscription as never) ?? idOf((inv as { parent?: { subscription_details?: { subscription?: string } } }).parent?.subscription_details?.subscription as never);
+      const ws = await store.findWorkspace({ subscriptionId: subId, customerId: idOf(inv.customer as never) });
       if (!ws) return { handled: false, note: 'workspace not found' };
       await store.updateWorkspace(ws.id, { subscriptionStatus: 'past_due' });
       await store.track('payment_failed', ws.id);
@@ -209,4 +215,9 @@ export async function applyStripeEvent(event: Stripe.Event, store: BillingStore)
     default:
       return { handled: false, note: `ignored ${event.type}` };
   }
+}
+
+/** A workspace with a live subscription must change plan via the Billing Portal, never a new Checkout. */
+export function hasLiveSubscription(ws: { stripeSubscriptionId: string | null; subscriptionStatus: string | null }): boolean {
+  return !!ws.stripeSubscriptionId && ['active', 'trialing', 'past_due', 'incomplete', 'unpaid'].includes(ws.subscriptionStatus ?? '');
 }

@@ -55,7 +55,7 @@ export function MarketingFooter() {
           </a>
         </div>
       </div>
-      <div className="border-t border-slate-100 py-4 text-center text-xs text-slate-400">
+      <div className="border-t border-slate-100 py-4 text-center text-xs text-slate-500">
         © {new Date().getFullYear()} {BRAND.name}
       </div>
     </footer>

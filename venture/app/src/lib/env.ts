@@ -29,3 +29,20 @@ export function appSecret(): string {
 
 import { BRAND } from './brand';
 export const USER_AGENT = BRAND.userAgent;
+
+/**
+ * Fail fast on unsafe production configuration. Called when the worker and the web server
+ * boot. In production there is no DevMailer, so a missing Resend key is fatal rather than
+ * silently storing or dropping sign-in links.
+ */
+export function assertProductionConfig(): void {
+  if (appEnv() !== 'production') return;
+  const problems: string[] = [];
+  if (!process.env.RESEND_API_KEY) problems.push('RESEND_API_KEY is required in production (there is no DevMailer in production)');
+  const s = process.env.APP_SECRET;
+  if (!s || s.length < 16 || s.startsWith('change-me')) problems.push('APP_SECRET must be set to a random string of 16+ chars');
+  if (process.env.SSRF_TEST_ALLOW_HOSTS) console.warn('[config] SSRF_TEST_ALLOW_HOSTS is ignored in production');
+  if (problems.length) {
+    throw new Error(`[config] Refusing to start with APP_ENV=production:\n - ${problems.join('\n - ')}\nSet APP_ENV=development for local work.`);
+  }
+}

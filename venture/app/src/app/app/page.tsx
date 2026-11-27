@@ -83,8 +83,8 @@ export default async function Dashboard() {
                       <StatusBadge status={s.status} />
                     )}
                   </td>
-                  <td className={`px-4 py-3 ${s.issueCounts.critical ? 'font-semibold text-red-700' : 'text-slate-400'}`}>{s.issueCounts.critical ?? 0}</td>
-                  <td className={`px-4 py-3 ${s.issueCounts.warning ? 'font-semibold text-amber-700' : 'text-slate-400'}`}>{s.issueCounts.warning ?? 0}</td>
+                  <td className={`px-4 py-3 ${s.issueCounts.critical ? 'font-semibold text-red-700' : 'text-slate-500'}`}>{s.issueCounts.critical ?? 0}</td>
+                  <td className={`px-4 py-3 ${s.issueCounts.warning ? 'font-semibold text-amber-700' : 'text-slate-500'}`}>{s.issueCounts.warning ?? 0}</td>
                   <td className="px-4 py-3 text-slate-600">
                     {s.crawling ? 'checking now…' : timeAgo(s.lastCrawlAt)}
                   </td>

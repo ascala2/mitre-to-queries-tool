@@ -6,13 +6,15 @@ import '../lib/loadenv';
 import { PgBoss } from 'pg-boss';
 import { databaseUrl, isTest } from '../lib/env';
 import { QUEUES, ensureQueues } from '../lib/queue';
-import { runCrawl } from '../lib/services/crawls';
+import { runCrawl, reapStaleCrawls } from '../lib/services/crawls';
+import { assertProductionConfig } from '../lib/env';
 import { runInstantCheck } from '../lib/services/instant';
 import { expireTrials, scheduleDueCrawls } from '../lib/services/scheduler';
 import { BRAND } from '../lib/brand';
 import http from 'node:http';
 
 async function main() {
+  assertProductionConfig();
   const boss = new PgBoss({ connectionString: databaseUrl(), max: 6 });
   boss.on('error', (e) => console.error('[worker] pg-boss error', e));
   await boss.start();
@@ -24,16 +26,18 @@ async function main() {
     for (const job of jobs) {
       const t = Date.now();
       console.log(`[worker] crawl ${job.data.crawlId} start`);
-      await runCrawl(job.data.crawlId);
+      await runCrawl(job.data.crawlId, job.signal);
       console.log(`[worker] crawl ${job.data.crawlId} done in ${Date.now() - t}ms`);
     }
   });
 
   await boss.work<{ id: string }>(QUEUES.instant, { localConcurrency: 3, pollingIntervalSeconds: poll }, async (jobs) => {
-    for (const job of jobs) await runInstantCheck(job.data.id);
+    for (const job of jobs) await runInstantCheck(job.data.id, job.signal);
   });
 
   await boss.work(QUEUES.tick, { pollingIntervalSeconds: poll }, async () => {
+    const reaped = await reapStaleCrawls();
+    if (reaped) console.log(`[worker] tick: reaped ${reaped} stale crawls`);
     const expired = await expireTrials();
     const queued = await scheduleDueCrawls();
     if (expired || queued) console.log(`[worker] tick: ${expired} trials expired, ${queued} crawls queued`);

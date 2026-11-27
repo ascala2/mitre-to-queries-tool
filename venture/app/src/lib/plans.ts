@@ -173,3 +173,21 @@ export function activeSiteIds<T extends { id: string; createdAt: Date }>(sitesLi
 export function annualSavings(limits: PlanLimits): number {
   return limits.priceMonthly * 12 - limits.priceAnnual;
 }
+
+/**
+ * Time budget for one crawl at the polite 2 req/s, with 50% headroom plus 5 minutes for
+ * robots/sitemaps. The crawler stops itself at this budget; the queue job expires later.
+ */
+export function crawlBudgetSeconds(limits: PlanLimits): number {
+  return Math.ceil((limits.pagesPerSite / 2) * 1.5) + 300;
+}
+
+/** pg-boss job expiry: always longer than the crawl's own time budget. */
+export function crawlJobExpirySeconds(limits: PlanLimits): number {
+  return crawlBudgetSeconds(limits) + 600;
+}
+
+/** A running crawl whose heartbeat is older than this is considered dead and reaped. */
+export const STALE_HEARTBEAT_SECONDS = 10 * 60;
+/** A crawl still queued after this long is considered lost (no job left to run it). */
+export const STALE_QUEUED_SECONDS = 6 * 3600;

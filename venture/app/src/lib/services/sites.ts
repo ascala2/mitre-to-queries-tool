@@ -43,8 +43,9 @@ export async function siteCount(workspaceId: string): Promise<number> {
 
 export async function createSite(ws: Workspace, input: { url: string; sitemapUrl?: string; name?: string }, userId?: string): Promise<Site> {
   const limits = limitsFor(ws);
-  const check = canAddSite(limits, await siteCount(ws.id));
-  if (!check.ok) throw new UserError(check.reason);
+  // Cheap early check for a friendly error; the authoritative check is inside the transaction.
+  const early = canAddSite(limits, await siteCount(ws.id));
+  if (!early.ok) throw new UserError(early.reason);
   const u = await validateSiteUrl(input.url);
   let sitemapUrl: string | null = null;
   if (input.sitemapUrl?.trim()) {
@@ -52,25 +53,34 @@ export async function createSite(ws: Workspace, input: { url: string; sitemapUrl
     if (!sm || new URL(sm).host !== u.host) throw new UserError('The sitemap must be on the same host as the site.');
     sitemapUrl = sm;
   }
-  const [site] = await db()
-    .insert(schema.sites)
-    .values({
-      workspaceId: ws.id,
-      name: input.name?.trim() || u.host,
-      url: u.toString(),
-      host: u.host,
-      sitemapUrl,
-      deployToken: randomToken(24),
-      reportToken: randomToken(24),
-    })
-    .returning();
+  // Lock the workspace row so concurrent add-site requests are serialised: count + insert
+  // happen atomically and the plan's site limit cannot be exceeded by racing requests.
+  const site = await db().transaction(async (tx) => {
+    await tx.execute(sql`select id from workspaces where id = ${ws.id} for update`);
+    const [r] = await tx.select({ n: count() }).from(schema.sites).where(eq(schema.sites.workspaceId, ws.id));
+    const check = canAddSite(limits, Number(r?.n ?? 0));
+    if (!check.ok) throw new UserError(check.reason);
+    const [created] = await tx
+      .insert(schema.sites)
+      .values({
+        workspaceId: ws.id,
+        name: input.name?.trim().slice(0, 100) || u.host,
+        url: u.toString(),
+        host: u.host,
+        sitemapUrl,
+        deployToken: randomToken(24),
+        reportToken: randomToken(24),
+      })
+      .returning();
+    return created;
+  });
   await track('site_added', { workspaceId: ws.id, userId, props: { host: u.host } });
   await requestCrawl(site.id, 'initial');
   return site;
 }
 
 export async function getSiteForWorkspace(siteId: string, workspaceId: string): Promise<Site | null> {
-  if (!/^[0-9a-f-]{36}$/i.test(siteId)) return null;
+  if (typeof siteId !== 'string' || !/^[0-9a-f-]{36}$/i.test(siteId)) return null;
   const [s] = await db().select().from(schema.sites).where(and(eq(schema.sites.id, siteId), eq(schema.sites.workspaceId, workspaceId)));
   return s ?? null;
 }

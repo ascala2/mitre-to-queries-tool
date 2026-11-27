@@ -10,6 +10,7 @@ import {
   uniqueIndex,
   primaryKey,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import type { JsonLdInfo, Hreflang } from '../crawler/types';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
@@ -119,6 +120,8 @@ export const crawls = pgTable(
     /** queued | running | done | failed */
     status: text('status').notNull().default('queued'),
     startedAt: ts('started_at'),
+    /** Updated by the worker while a crawl runs; stale heartbeats are reaped. */
+    heartbeatAt: ts('heartbeat_at'),
     finishedAt: ts('finished_at'),
     pageCount: integer('page_count').notNull().default(0),
     robotsStatus: integer('robots_status'),
@@ -126,12 +129,18 @@ export const crawls = pgTable(
     sitemapUrl: text('sitemap_url'),
     sitemapFound: boolean('sitemap_found'),
     sitemapUrlCount: integer('sitemap_url_count'),
+    /** Final URL when the start URL redirected to another host. */
+    effectiveUrl: text('effective_url'),
     newIssueCount: integer('new_issue_count').notNull().default(0),
     error: text('error'),
     notes: jsonb('notes').$type<string[]>().notNull().default([]),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
-  (t) => [index('crawls_site_idx').on(t.siteId, t.createdAt)],
+  (t) => [
+    index('crawls_site_idx').on(t.siteId, t.createdAt),
+    // At most one queued/running crawl per site, enforced by the database.
+    uniqueIndex('crawls_one_active_per_site').on(t.siteId).where(sql`status in ('queued', 'running')`),
+  ],
 );
 
 export const pages = pgTable(

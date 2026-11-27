@@ -8,7 +8,7 @@ import { BRAND } from '@/lib/brand';
 
 export const metadata = { title: 'Add site' };
 
-export default async function NewSitePage({ searchParams }: { searchParams: Promise<{ welcome?: string }> }) {
+export default async function NewSitePage({ searchParams }: { searchParams: Promise<{ welcome?: string; error?: string }> }) {
   const sp = await searchParams;
   const user = await requireUser();
   const limits = limitsFor(user.workspace);
@@ -36,7 +36,7 @@ export default async function NewSitePage({ searchParams }: { searchParams: Prom
           to add more.
         </Flash>
       ) : (
-        <AddSiteForm />
+        <AddSiteForm error={sp.error ? String(sp.error).slice(0, 300) : undefined} />
       )}
     </div>
   );

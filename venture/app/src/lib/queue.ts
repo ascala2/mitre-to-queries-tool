@@ -32,7 +32,7 @@ export async function ensureQueues(boss: PgBoss) {
   }
 }
 
-export async function enqueue(name: string, data: object, opts: { priority?: number; singletonKey?: string } = {}) {
+export async function enqueue(name: string, data: object, opts: { priority?: number; singletonKey?: string; expireInSeconds?: number } = {}) {
   const boss = await producer();
   return boss.send(name, data, opts);
 }

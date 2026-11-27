@@ -3,6 +3,11 @@
  * State can be changed between crawls via setState() or POST /__fixture/state.
  */
 import http from 'node:http';
+import zlib from 'node:zlib';
+
+// ~64 MiB of zeros gzips to ~64 KiB: a small decompression bomb for tests.
+let bombCache: Buffer | null = null;
+const bomb = () => (bombCache ??= zlib.gzipSync(Buffer.alloc(64 * 1024 * 1024, 0x20)));
 
 export interface FixtureState {
   noindexPricing: boolean;
@@ -17,6 +22,7 @@ export interface FixtureState {
   removeSitemap: boolean;
   homeRedirect: boolean;
   changeHomeTitle: boolean;
+  crawlDelay: number;
 }
 
 export const BASELINE: FixtureState = {
@@ -32,6 +38,7 @@ export const BASELINE: FixtureState = {
   removeSitemap: false,
   homeRedirect: false,
   changeHomeTitle: false,
+  crawlDelay: 0,
 };
 
 /** The mutation set used by the E2E "bad deploy" scenario. */
@@ -155,7 +162,7 @@ ${o.body}
           }),
         };
       case '/robots.txt': {
-        let body = 'User-agent: *\n';
+        let body = 'User-agent: *\n' + (state.crawlDelay ? `Crawl-delay: ${state.crawlDelay}\n` : '');
         if (state.robotsDisallowAll) body += 'Disallow: /\n';
         else if (state.robotsDisallowBlog) body += 'Disallow: /blog\n';
         else body += 'Disallow: /admin\n';
@@ -199,6 +206,23 @@ ${o.body}
       return;
     }
     hits++;
+    if (url.pathname === '/bomb') {
+      res.writeHead(200, { 'content-type': 'text/html', 'content-encoding': 'gzip' });
+      res.end(bomb());
+      return;
+    }
+    if (url.pathname === '/big.bin') {
+      res.writeHead(200, { 'content-type': 'application/octet-stream' });
+      res.end(Buffer.alloc(4 * 1024 * 1024));
+      return;
+    }
+    if (url.pathname === '/drip') {
+      // Sends one byte every 300ms, forever (until the client gives up).
+      res.writeHead(200, { 'content-type': 'text/html' });
+      const t = setInterval(() => res.write('x'), 300);
+      req.on('close', () => clearInterval(t));
+      return;
+    }
     const r = render(url.pathname, origin);
     if (!r) {
       res.writeHead(404, { 'content-type': 'text/html' });

@@ -1,0 +1,4 @@
+ALTER TABLE "crawls" ADD COLUMN "heartbeat_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "crawls" ADD COLUMN "effective_url" text;--> statement-breakpoint
+UPDATE "crawls" c SET "status" = 'failed', "error" = 'Superseded by a newer crawl (migration 0001)', "finished_at" = now() WHERE c."status" IN ('queued', 'running') AND EXISTS (SELECT 1 FROM "crawls" d WHERE d."site_id" = c."site_id" AND d."status" IN ('queued', 'running') AND (d."created_at", d."id") > (c."created_at", c."id"));--> statement-breakpoint
+CREATE UNIQUE INDEX "crawls_one_active_per_site" ON "crawls" USING btree ("site_id") WHERE status in ('queued', 'running');

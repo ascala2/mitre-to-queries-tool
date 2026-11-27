@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
 import { createHash } from 'node:crypto';
 import type { Hreflang, JsonLdInfo } from './types';
-import { normalizeUrl } from './url';
+import { normalizeUrl, sameSiteHost } from './url';
 
 export interface Extracted {
   title: string | null;
@@ -88,7 +88,7 @@ export function extractPage(html: string, pageUrl: string): Extracted {
     if (rel.includes('nofollow')) return;
     const abs = normalizeUrl(href, base);
     if (!abs) return;
-    if (new URL(abs).host.toLowerCase() !== pageHost) return;
+    if (!sameSiteHost(new URL(abs).host.toLowerCase(), pageHost)) return;
     links.add(abs);
   });
 

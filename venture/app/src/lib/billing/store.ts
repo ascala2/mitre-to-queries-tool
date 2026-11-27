@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { track } from '../events';
 import { getMailer } from '../mail/mailer';
@@ -26,7 +26,8 @@ export const dbBillingStore: BillingStore & { releaseEvent(id: string): Promise<
       if (w) return w;
     }
     if (q.customerId) {
-      const [w] = await d.select().from(W).where(eq(W.stripeCustomerId, q.customerId));
+      // Stripe customer ids are 1:1 with workspaces; if stale duplicates exist, prefer the newest.
+      const [w] = await d.select().from(W).where(eq(W.stripeCustomerId, q.customerId)).orderBy(desc(W.createdAt)).limit(1);
       if (w) return w;
     }
     return null;

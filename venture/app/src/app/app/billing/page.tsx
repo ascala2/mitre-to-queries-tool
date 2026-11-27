@@ -3,7 +3,7 @@ import { limitsFor } from '@/lib/services/workspace';
 import { PLANS, PAID_PLANS, trialDaysLeft } from '@/lib/plans';
 import { checkoutAction, portalAction } from '../actions';
 import { Flash } from '@/components/ui';
-import { getBilling } from '@/lib/billing';
+import { getBilling, hasLiveSubscription } from '@/lib/billing';
 
 export const metadata = { title: 'Billing' };
 
@@ -13,6 +13,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const ws = user.workspace;
   const limits = limitsFor(ws);
   const days = trialDaysLeft(ws);
+  const live = hasLiveSubscription(ws);
   let mock = false;
   try {
     mock = getBilling().kind === 'mock';
@@ -54,6 +55,12 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
               </p>
               {current ? (
                 <p className="mt-4 text-sm font-medium text-emerald-700">Your plan</p>
+              ) : live ? (
+                <form action={portalAction} className="mt-4">
+                  <button className="btn btn-secondary w-full" data-testid={`change-${id}`}>
+                    Switch in billing portal
+                  </button>
+                </form>
               ) : (
                 <div className="mt-4 flex gap-2">
                   <form action={checkoutAction.bind(null, id, 'monthly')} className="flex-1">
@@ -71,6 +78,12 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         })}
       </div>
 
+      {live ? (
+        <p className="text-sm text-slate-600">
+          You have an active subscription. Plan changes, cancellation, invoices and card updates happen in the billing portal, so you’re
+          never charged twice.
+        </p>
+      ) : null}
       {ws.stripeCustomerId ? (
         <form action={portalAction}>
           <button className="btn btn-secondary">Manage subscription, invoices and card</button>

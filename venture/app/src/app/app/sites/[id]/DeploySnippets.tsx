@@ -32,8 +32,8 @@ jobs:
   const t = tabs[tab];
   return (
     <div className="card mt-3 p-4">
-      <div className="flex items-center gap-2">
-        <input readOnly value={url} className="input font-mono text-xs" data-testid="deploy-url" onFocus={(e) => e.currentTarget.select()} />
+      <div className="flex min-w-0 items-center gap-2">
+        <input readOnly value={url} aria-label="Deploy webhook URL" className="input min-w-0 font-mono text-xs" data-testid="deploy-url" onFocus={(e) => e.currentTarget.select()} />
         <button
           type="button"
           className="btn btn-secondary btn-sm"

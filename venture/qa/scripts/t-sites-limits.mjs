@@ -14,7 +14,11 @@ const addSite = async (url, extra = {}) => {
   for (const [k, v] of addForm.hidden) fd.append(k, v);
   for (const [k, v] of Object.entries({ url, name: '', ...extra })) fd.append(k, v);
   const r = await fetch(BASE + '/app/sites/new', { method: 'POST', body: fd, headers: { cookie: c }, redirect: 'manual' });
-  return { status: r.status, location: r.headers.get('location'), text: await r.text() };
+  // App change after QA (L3 fix): rejected no-JS submissions now redirect back to the form with
+  // ?error=<message> instead of returning state. Only a redirect to the new site counts as success.
+  const loc = r.headers.get('location');
+  const errMsg = loc && /[?&]error=/.test(loc) ? decodeURIComponent(new URL(loc, BASE).searchParams.get('error') ?? '') : '';
+  return { status: r.status, location: loc && !errMsg ? loc : null, text: errMsg ? `role="alert">${errMsg}<` : await r.text() };
 };
 const errText = (r) => (r.text.match(/role="alert"[^>]*>([^<]+)/) ?? r.text.match(/"error":"([^"]+)"/) ?? [])[1] ?? '';
 

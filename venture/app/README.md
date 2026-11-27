@@ -7,7 +7,7 @@ The brand name, placeholder domain (`indexsiren.com`) and crawler User-Agent all
 ## Quick start
 
 ```bash
-cp .env.example .env            # then edit APP_SECRET; the defaults suit local dev
+cp .env.example .env            # then set APP_ENV=development for local work (the template defaults to production)
 npm install
 # Postgres 16 must be running locally. For example:
 #   sudo service postgresql start
@@ -25,12 +25,14 @@ When `RESEND_API_KEY` is empty, emails are printed to the worker or web console 
 
 | Command | What it does |
 |---|---|
-| `npm run dev` / `npm run build` / `npm start` | Next.js app (marketing site and dashboard) |
+| `npm run dev` / `npm run build` | Next.js app (marketing site and dashboard) |
+| `npm start` | Production web server (`server.ts`): Next.js plus a wrapper that appends the TCP peer to X-Forwarded-For |
 | `npm run worker` | Background worker (pg-boss): crawls, instant checks, and a 15-minute scheduler tick |
 | `npm run db:migrate` | Applies the SQL migrations in `drizzle/` and installs the pg-boss schema |
 | `npm run db:generate` | Generates a new migration after you edit `src/lib/db/schema.ts` |
-| `npm test` | Vitest unit tests, plus stripe-mock integration tests (skipped when stripe-mock isn't running) |
-| `npm run e2e` | Playwright end-to-end run. It resets `indexsiren_test`, starts the fixture site, worker and a production build, and saves screenshots to `../screenshots/` |
+| `npm test` | Vitest unit tests plus integration tests: stripe-mock (skipped when it isn't running) and DB regressions against `indexsiren_it` (skipped when that DB is missing; create it with `createdb -O indexsiren indexsiren_it`) |
+| `npm run e2e` | Playwright end-to-end run. It resets `indexsiren_test` and starts the fixture site, worker and a production build. Screenshots go to `test-results/` |
+| `npm run screenshots` | The same run, but it also rewrites the committed screenshots in `../screenshots/` |
 | `npm run fixture` | Runs the mutable fixture website on :4010 |
 | `npm run metrics -- 14` | Daily event counts and MRR, for STATUS.md |
 | `npm run stripe:setup` | Creates products and prices in Stripe **test** mode and prints the `STRIPE_PRICE_*` lines. Refuses live keys |
@@ -41,12 +43,21 @@ stripe-mock for the integration tests: `docker run --rm -p 12111:12111 stripe/st
 
 See `.env.example`. Key points:
 
-- `APP_ENV`: `development` | `test` | `production` (the default when unset). The DevMailer inbox, `/api/dev/emails` and the mock checkout only work outside production.
+- `APP_ENV`: `production` (the default, and the value in `.env.example`) | `development` | `test`. The DevMailer inbox, `/api/dev/emails` and the mock checkout return 404 in production. In production the web server and the worker refuse to start without `RESEND_API_KEY` and a real `APP_SECRET`.
+- `TRUSTED_PROXY_HOPS` (default 1): how many X-Forwarded-For entries from the right are trusted. `npm start` always appends the real TCP peer, so use 1 when clients connect directly and 2 behind one reverse proxy that appends the client IP.
 - `SSRF_TEST_ALLOW_HOSTS`: hosts that bypass the SSRF guard (for example `127.0.0.1,localhost` for the fixture site). It is ignored unless `APP_ENV=test`.
 - `RESEND_API_KEY` and `MAIL_FROM`: real email. Without a key, dev and test use the DevMailer, and production logs the email and drops it.
 - `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `STRIPE_PRICE_{FREELANCER,AGENCY,STUDIO}_{MONTHLY,ANNUAL}`: billing. Without a key, dev and test use `MockBilling`. `STRIPE_API_BASE` points the SDK at stripe-mock.
 - `NEXT_PUBLIC_UMAMI_URL` and `NEXT_PUBLIC_UMAMI_SITE_ID`: optional Umami script tag.
 - `CRAWL_RPS`: requests per second per host. It is capped at 2 outside tests.
+
+## Deploying (checklist)
+
+1. Run `cp .env.example .env` and keep `APP_ENV=production`. Set `APP_URL` (https), a random `APP_SECRET`, `RESEND_API_KEY` and `MAIL_FROM`, and the Stripe keys and prices. Startup fails loudly if the email key or secret is missing.
+2. Never deploy with `APP_ENV=development` or `test`. Those modes expose `/dev/emails` and `/api/dev/emails`, which contain every user's sign-in link, plus the mock checkout.
+3. Run `npm ci && npm run build && npm run db:migrate`, then run `npm start` (web) and `npm run worker` as two supervised processes (systemd, Fly or Render).
+4. Put TLS in front (Caddy or nginx) and set `TRUSTED_PROXY_HOPS=2`. Don't use bare `next start` in production, because it lets clients choose their X-Forwarded-For and bypass the IP rate limits.
+5. In the Stripe Billing Portal settings, allow customers to switch between the six IndexSiren prices. Paying workspaces change plan through the portal; the app never opens a second Checkout for them.
 
 ## Architecture
 
@@ -59,7 +70,8 @@ Next.js (App Router)            Postgres                 Worker (tsx src/worker)
 - /api/instant-check
 ```
 
-- **Crawler** (`src/lib/crawler/`) uses undici and cheerio and reads HTML only. It fetches robots.txt first (RFC 9309 parser in `robots.ts`, and the file is also a monitored field), then the sitemap (from the user, robots.txt or `/sitemap.xml`, with sitemap indexes supported), then BFS over same-host internal links, seeded with the baseline's URLs so removed pages get rechecked. Concurrency is 2, with at most 2 requests per second per host. Crawl-delay is honoured up to 10s. The User-Agent is `IndexSirenBot/1.0 (+https://indexsiren.com/bot)`. The page cap comes from the plan, and there is a 5 MB body limit.
+- **Crawl safety limits:** each fetch has a 20s total deadline that covers redirects and the body. Bodies are capped at 5 MB for HTML, 512 KB for robots.txt and 5 MB for sitemaps. The caps apply after decompression, which is streamed, so a gzip or brotli bomb is cut off at the cap. Each crawl has a time budget that scales with the plan's page cap, and its pg-boss job expiry is always longer than that budget. The worker updates a heartbeat while it crawls. Crawls with a stale heartbeat (10 minutes) or that sit queued for more than 6 hours are reaped. A partial unique index allows only one queued or running crawl per site, and a crawl is claimed atomically, so a retried job can't run twice.
+- **Crawler** (`src/lib/crawler/`) uses undici and cheerio and reads HTML only. It fetches robots.txt first (RFC 9309 parser in `robots.ts`, and the file is also a monitored field), then the sitemap (from the user, robots.txt or `/sitemap.xml`, with sitemap indexes supported), then BFS over same-site internal links. If the start URL redirects to another host, the crawl adopts that host and records it (`crawls.effective_url`). Apex and www count as the same site, and links to the other variant are rewritten to the crawl host, seeded with the baseline's URLs so removed pages get rechecked. Concurrency is 2, with at most 2 requests per second per host. Crawl-delay is honoured up to 10s. The User-Agent is `IndexSirenBot/1.0 (+https://indexsiren.com/bot)`. The page cap comes from the plan, and there is a 5 MB body limit.
 - **SSRF guard** (`ssrf.ts`): only http(s), no credentials in URLs, and no internal hostnames. A blocklist covers loopback, private, CGNAT, link-local and metadata, multicast and reserved ranges, IPv6 ULA and link-local, and IPv4-mapped forms. It checks each URL before the request and again at connect time through a custom undici `lookup`. That catches DNS rebinding, and since redirects are followed manually, every hop is checked again.
 - **Diff engine** (`src/lib/diff/engine.ts`) is pure. It compares a crawl with the baseline and emits changes with severity and a fingerprint (`rule|url`). `persistIssues` dedupes against open issues, so alerts fire only for new problems, and it auto-resolves issues that disappear. Noise controls are ignore globs, snooze, and accept-as-baseline.
 - **Instant check** (`diff/audit.ts`) is a single-snapshot audit of at most 25 pages, with no baseline. It is rate-limited per hashed IP (5 per hour, 20 per day).
@@ -78,5 +90,5 @@ Next.js (App Router)            Postgres                 Worker (tsx src/worker)
 
 - No JavaScript rendering. Sites that only render on the client are flagged by the instant check, but not yet in monitoring.
 - Team invites aren't built (one owner per workspace; the `memberships` table already exists).
-- Rate limits trust the first `X-Forwarded-For` hop, which assumes exactly one trusted proxy in front.
+- `next dev` and bare `next start` leave X-Forwarded-For under the client's control, so IP rate limits can only be trusted under `npm start` (`server.ts`).
 - Privacy and Terms pages are placeholders and need owner and legal review.

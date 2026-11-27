@@ -10,6 +10,7 @@ import type { Severity } from './engine';
 
 export type AuditRule =
   | 'homepage_noindex'
+  | 'site_unreachable'
   | 'robots_blocks_root'
   | 'robots_unreachable'
   | 'pages_noindex'
@@ -41,15 +42,30 @@ export interface AuditResult {
 }
 
 const n = (k: number) => (k === 1 ? '1 page' : `${k} pages`);
+const v = (k: number, one: string, many: string) => (k === 1 ? one : many);
 
 export function auditCrawl(startUrl: string, crawl: CrawlResult): AuditResult {
   const findings: AuditFinding[] = [];
   const pagesFetched = crawl.pages.filter((p) => p.status !== -1);
-  const home = crawl.pages.find((p) => sameDocumentKey(p.url) === sameDocumentKey(startUrl)) ?? crawl.pages[0];
+  const effectiveStart = crawl.site.effectiveUrl ?? startUrl;
+  const home =
+    crawl.pages.find((p) => sameDocumentKey(p.url) === sameDocumentKey(effectiveStart)) ??
+    crawl.pages.find((p) => sameDocumentKey(p.url) === sameDocumentKey(startUrl)) ??
+    crawl.pages[0];
   const robots = robotsFromResponse(crawl.site.robotsStatus || 503, crawl.site.robotsTxt);
-  const root = new URL('/', startUrl).toString();
+  const root = new URL('/', effectiveStart).toString();
+  // robots.txt failed at the network level (not an HTTP error) and no page answered either.
+  const siteDown = crawl.site.robotsStatus === 0 && pagesFetched.every((p) => p.status === 0);
 
-  if (crawl.site.robotsStatus === 0 || (crawl.site.robotsStatus ?? 0) >= 500) {
+  if (siteDown) {
+    findings.push({
+      rule: 'site_unreachable',
+      severity: 'critical',
+      title: 'The site could not be reached',
+      detail: 'The server did not respond (connection refused, DNS failure or timeout). If Google sees the same, pages will drop out of search.',
+      urls: [startUrl],
+    });
+  } else if (crawl.site.robotsStatus === 0 || (crawl.site.robotsStatus ?? 0) >= 500) {
     findings.push({
       rule: 'robots_unreachable',
       severity: 'critical',
@@ -84,7 +100,7 @@ export function auditCrawl(startUrl: string, crawl: CrawlResult): AuditResult {
     findings.push({
       rule: 'pages_noindex',
       severity: 'info',
-      title: `${n(otherNoindex.length)} set to noindex`,
+      title: `${n(otherNoindex.length)} ${v(otherNoindex.length, 'is', 'are')} set to noindex`,
       detail: 'These pages ask not to be indexed. Fine if intentional (e.g. thank-you pages); a problem if not.',
       urls: otherNoindex.map((p) => p.url),
     });
@@ -108,7 +124,7 @@ export function auditCrawl(startUrl: string, crawl: CrawlResult): AuditResult {
     findings.push({
       rule: 'canonical_other_host',
       severity: 'critical',
-      title: `${n(otherHost.length)} declare a canonical on a different host`,
+      title: `${n(otherHost.length)} ${v(otherHost.length, 'declares', 'declare')} a canonical on a different host`,
       detail: 'Google may index the other host (often staging or an old domain) instead of these pages.',
       urls: otherHost,
     });
@@ -117,18 +133,18 @@ export function auditCrawl(startUrl: string, crawl: CrawlResult): AuditResult {
     findings.push({
       rule: 'canonical_broken',
       severity: 'warning',
-      title: `${n(broken.length)} point their canonical at a broken URL`,
+      title: `${n(broken.length)} ${v(broken.length, 'points its', 'point their')} canonical at a broken URL`,
       detail: 'The canonical target returns an error, so Google may ignore the tag or drop the page.',
       urls: broken,
     });
   }
 
   const s5 = pagesFetched.filter((p) => p.status >= 500 || p.status === 0);
-  if (s5.length)
+  if (s5.length && !siteDown)
     findings.push({
       rule: 'pages_5xx',
       severity: 'critical',
-      title: `${n(s5.length)} return a server error or time out`,
+      title: `${n(s5.length)} ${v(s5.length, 'returns a server error or times out', 'return a server error or time out')}`,
       detail: 'Pages that fail to load cannot rank and slow down Google’s crawling of the site.',
       urls: s5.map((p) => p.url),
     });
@@ -137,7 +153,7 @@ export function auditCrawl(startUrl: string, crawl: CrawlResult): AuditResult {
     findings.push({
       rule: 'pages_4xx',
       severity: 'warning',
-      title: `${n(s4.length)} linked internally return 4xx`,
+      title: `${n(s4.length)} linked internally ${v(s4.length, 'returns', 'return')} 4xx`,
       detail: 'Internal links to missing pages waste crawl budget and frustrate visitors.',
       urls: s4.map((p) => p.url),
     });
@@ -148,7 +164,7 @@ export function auditCrawl(startUrl: string, crawl: CrawlResult): AuditResult {
     findings.push({
       rule: 'missing_title',
       severity: 'warning',
-      title: `${n(noTitle.length)} have no <title>`,
+      title: `${n(noTitle.length)} ${v(noTitle.length, 'has', 'have')} no <title>`,
       detail: 'Google will invent a title for search results, usually a worse one.',
       urls: noTitle.map((p) => p.url),
     });
@@ -157,7 +173,7 @@ export function auditCrawl(startUrl: string, crawl: CrawlResult): AuditResult {
     findings.push({
       rule: 'missing_meta_description',
       severity: 'info',
-      title: `${n(noDesc.length)} have no meta description`,
+      title: `${n(noDesc.length)} ${v(noDesc.length, 'has', 'have')} no meta description`,
       detail: 'Snippets will be auto-generated from page text.',
       urls: noDesc.map((p) => p.url),
     });
@@ -166,7 +182,7 @@ export function auditCrawl(startUrl: string, crawl: CrawlResult): AuditResult {
     findings.push({
       rule: 'missing_h1',
       severity: 'info',
-      title: `${n(noH1.length)} have no H1 heading`,
+      title: `${n(noH1.length)} ${v(noH1.length, 'has', 'have')} no H1 heading`,
       detail: 'Not fatal, but usually a template issue.',
       urls: noH1.map((p) => p.url),
     });
@@ -175,7 +191,7 @@ export function auditCrawl(startUrl: string, crawl: CrawlResult): AuditResult {
     findings.push({
       rule: 'jsonld_invalid',
       severity: 'warning',
-      title: `${n(badJson.length)} have invalid structured data (JSON-LD)`,
+      title: `${n(badJson.length)} ${v(badJson.length, 'has', 'have')} invalid structured data (JSON-LD)`,
       detail: 'Google cannot parse the markup, so rich results will not show.',
       urls: badJson.map((p) => p.url),
     });
@@ -199,7 +215,7 @@ export function auditCrawl(startUrl: string, crawl: CrawlResult): AuditResult {
   const rank = { critical: 3, warning: 2, info: 1 } as const;
   findings.sort((a, b) => rank[b.severity] - rank[a.severity]);
   return {
-    url: startUrl,
+    url: effectiveStart,
     pagesChecked: pagesFetched.length,
     findings,
     sitemapFound: crawl.site.sitemapFound,

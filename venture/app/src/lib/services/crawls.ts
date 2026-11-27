@@ -1,10 +1,10 @@
-import { and, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { enqueue, QUEUES } from '../queue';
 import { crawlSite } from '../crawler/crawl';
 import type { CrawlResult, PageSnapshot, SiteSnapshot } from '../crawler/types';
 import { diffCrawls, SEVERITY_RANK, type Change, type Severity } from '../diff/engine';
-import { activeSiteIds } from '../plans';
+import { activeSiteIds, crawlBudgetSeconds, crawlJobExpirySeconds, PLANS, STALE_HEARTBEAT_SECONDS, STALE_QUEUED_SECONDS } from '../plans';
 import { limitsFor, getWorkspace } from './workspace';
 import { refreshSiteStatus } from './sites';
 import { sendDigest } from '../alerts/digest';
@@ -13,21 +13,46 @@ import { track } from '../events';
 export type CrawlTrigger = 'initial' | 'scheduled' | 'deploy' | 'manual';
 type Crawl = typeof schema.crawls.$inferSelect;
 
-/** Create (or reuse an in-flight) crawl for a site and enqueue it. */
+/** Mark crawls that stopped heart-beating (worker crash/restart) or never started as failed. */
+export async function reapStaleCrawls(siteId?: string): Promise<number> {
+  const rows = await db().execute<{ id: string }>(sql`
+    update crawls set status = 'failed', finished_at = now(),
+      error = case when status = 'running' then 'Stopped responding (worker restarted or crashed); a new check can run'
+                   else 'Never started (job lost); a new check can run' end
+    where (${siteId ?? null}::uuid is null or site_id = ${siteId ?? null}::uuid)
+      and ((status = 'running' and coalesce(heartbeat_at, started_at, created_at) < now() - make_interval(secs => ${STALE_HEARTBEAT_SECONDS}))
+        or (status = 'queued' and created_at < now() - make_interval(secs => ${STALE_QUEUED_SECONDS})))
+    returning id`);
+  return rows.rows.length;
+}
+
+/**
+ * Create (or reuse the in-flight) crawl for a site and enqueue it. A partial unique index
+ * guarantees at most one queued/running crawl per site, even under concurrent requests.
+ */
 export async function requestCrawl(siteId: string, trigger: CrawlTrigger): Promise<{ crawl: Crawl; reused: boolean }> {
   const d = db();
-  const [active] = await d
+  await reapStaleCrawls(siteId);
+  const [inserted] = await d.insert(schema.crawls).values({ siteId, trigger }).onConflictDoNothing().returning();
+  if (!inserted) {
+    const [active] = await activeCrawl(siteId);
+    if (active) return { crawl: active, reused: true };
+    throw new Error('Could not create crawl');
+  }
+  const [site] = await d.select().from(schema.sites).where(eq(schema.sites.id, siteId));
+  const ws = site ? await getWorkspace(site.workspaceId) : null;
+  const limits = ws ? limitsFor(ws) : PLANS.free;
+  const priority = limits.priorityCrawl ? 10 : trigger === 'deploy' || trigger === 'initial' ? 5 : 0;
+  await enqueue(QUEUES.crawl, { crawlId: inserted.id }, { priority, expireInSeconds: crawlJobExpirySeconds(limits) });
+  return { crawl: inserted, reused: false };
+}
+
+export function activeCrawl(siteId: string) {
+  return db()
     .select()
     .from(schema.crawls)
     .where(and(eq(schema.crawls.siteId, siteId), inArray(schema.crawls.status, ['queued', 'running'])))
     .limit(1);
-  if (active) return { crawl: active, reused: true };
-  const [crawl] = await d.insert(schema.crawls).values({ siteId, trigger }).returning();
-  const [site] = await d.select().from(schema.sites).where(eq(schema.sites.id, siteId));
-  const ws = site ? await getWorkspace(site.workspaceId) : null;
-  const priority = ws && limitsFor(ws).priorityCrawl ? 10 : trigger === 'deploy' || trigger === 'initial' ? 5 : 0;
-  await enqueue(QUEUES.crawl, { crawlId: crawl.id }, { priority });
-  return { crawl, reused: false };
 }
 
 function toSnapshot(p: typeof schema.pages.$inferSelect): PageSnapshot {
@@ -86,6 +111,7 @@ async function storeResult(crawlId: string, r: CrawlResult) {
       sitemapFound: r.site.sitemapFound,
       sitemapUrlCount: r.site.sitemapUrlCount,
       notes: r.notes,
+      effectiveUrl: r.site.effectiveUrl ?? null,
     })
     .where(eq(schema.crawls.id, crawlId));
 }
@@ -93,10 +119,12 @@ async function storeResult(crawlId: string, r: CrawlResult) {
 /**
  * Reconcile diff output with stored issues. Returns the issues that are new this crawl.
  * - Same fingerprint already open/snoozed -> keep (update last crawl); not "new".
- * - Open/snoozed issue no longer produced -> resolved.
+ * - Open/snoozed issue no longer produced -> resolved, but ONLY if its page was actually
+ *   re-fetched this crawl (or it is site-level). Pages skipped because of robots, the page cap
+ *   or discovery give no signal, so their issues stay as they are (no resolve -> re-alert loop).
  * - Expired snoozes are reopened.
  */
-export async function persistIssues(siteId: string, crawlId: string, changes: Change[]) {
+export async function persistIssues(siteId: string, crawlId: string, changes: Change[], checkedUrls?: Set<string>) {
   const d = db();
   const existing = await d
     .select()
@@ -130,7 +158,7 @@ export async function persistIssues(siteId: string, crawlId: string, changes: Ch
       });
     }
   }
-  const gone = existing.filter((i) => !seen.has(i.fingerprint)).map((i) => i.id);
+  const gone = existing.filter((i) => !seen.has(i.fingerprint) && (!checkedUrls || i.url === null || checkedUrls.has(i.url))).map((i) => i.id);
   if (gone.length) await d.update(schema.issues).set({ status: 'resolved', resolvedAt: now }).where(inArray(schema.issues.id, gone));
   let inserted: (typeof schema.issues.$inferSelect)[] = [];
   for (let i = 0; i < fresh.length; i += 200) {
@@ -139,58 +167,81 @@ export async function persistIssues(siteId: string, crawlId: string, changes: Ch
   return inserted;
 }
 
-/** Worker entry: run one crawl end-to-end. */
-export async function runCrawl(crawlId: string) {
+/** Worker entry: run one crawl end-to-end. Safe to call twice: only one caller can claim it. */
+export async function runCrawl(crawlId: string, signal?: AbortSignal) {
   const d = db();
-  const [crawl] = await d.select().from(schema.crawls).where(eq(schema.crawls.id, crawlId));
-  if (!crawl || crawl.status === 'done') return;
-  const [site] = await d.select().from(schema.sites).where(eq(schema.sites.id, crawl.siteId));
-  if (!site) return;
-  const ws = await getWorkspace(site.workspaceId);
-  if (!ws) return;
-  const limits = limitsFor(ws);
-
-  // Paused because over the plan's site limit (e.g. after downgrade)?
-  const allSites = await d.select({ id: schema.sites.id, createdAt: schema.sites.createdAt }).from(schema.sites).where(eq(schema.sites.workspaceId, ws.id));
-  if (!activeSiteIds(allSites, limits).has(site.id)) {
-    await d.update(schema.crawls).set({ status: 'failed', error: `Paused: over the ${limits.name} plan site limit`, finishedAt: new Date() }).where(eq(schema.crawls.id, crawlId));
-    return;
-  }
-
-  await d.update(schema.crawls).set({ status: 'running', startedAt: new Date() }).where(eq(schema.crawls.id, crawlId));
-  const baseline = site.baselineCrawlId ? await loadSnapshot(site.baselineCrawlId) : null;
-
-  let result: CrawlResult;
+  // Atomic claim: queued -> running. A retried/duplicate job finds nothing to claim.
+  const [crawl] = await d
+    .update(schema.crawls)
+    .set({ status: 'running', startedAt: new Date(), heartbeatAt: new Date() })
+    .where(and(eq(schema.crawls.id, crawlId), eq(schema.crawls.status, 'queued')))
+    .returning();
+  if (!crawl) return;
+  const fail = async (error: string, siteStatus?: string) => {
+    await d.update(schema.crawls).set({ status: 'failed', error, finishedAt: new Date() }).where(eq(schema.crawls.id, crawlId));
+    if (siteStatus) await d.update(schema.sites).set({ status: siteStatus, lastCrawlAt: new Date() }).where(eq(schema.sites.id, crawl.siteId));
+  };
   try {
-    result = await crawlSite({
-      startUrl: site.url,
-      sitemapUrl: site.sitemapUrl,
-      maxPages: limits.pagesPerSite,
-      seedUrls: baseline?.pages.map((p) => p.url) ?? [],
-    });
+    const [site] = await d.select().from(schema.sites).where(eq(schema.sites.id, crawl.siteId));
+    if (!site) return fail('Site deleted');
+    const ws = await getWorkspace(site.workspaceId);
+    if (!ws) return fail('Workspace deleted');
+    const limits = limitsFor(ws);
+
+    // Paused because over the plan's site limit (e.g. after downgrade)?
+    const allSites = await d.select({ id: schema.sites.id, createdAt: schema.sites.createdAt }).from(schema.sites).where(eq(schema.sites.workspaceId, ws.id));
+    if (!activeSiteIds(allSites, limits).has(site.id)) return fail(`Paused: over the ${limits.name} plan site limit`);
+
+    const baseline = site.baselineCrawlId ? await loadSnapshot(site.baselineCrawlId) : null;
+
+    let lastBeat = Date.now();
+    const beat = async () => {
+      lastBeat = Date.now();
+      await d.update(schema.crawls).set({ heartbeatAt: new Date() }).where(eq(schema.crawls.id, crawlId));
+    };
+    // Heartbeat even when pages are slow (Crawl-delay, slow hosts).
+    const hbTimer = setInterval(() => void beat().catch(() => {}), 60_000);
+    let result: CrawlResult;
+    try {
+      result = await crawlSite({
+        startUrl: site.url,
+        sitemapUrl: site.sitemapUrl,
+        maxPages: limits.pagesPerSite,
+        seedUrls: baseline?.pages.map((p) => p.url) ?? [],
+        maxDurationMs: crawlBudgetSeconds(limits) * 1000,
+        signal,
+        onProgress: async () => {
+          if (Date.now() - lastBeat > 15_000) await beat();
+        },
+      });
+    } catch (e) {
+      return fail((e as Error).message, 'error');
+    } finally {
+      clearInterval(hbTimer);
+    }
+    await storeResult(crawlId, result);
+    await d.update(schema.sites).set({ lastCrawlAt: new Date() }).where(eq(schema.sites.id, site.id));
+
+    let newIssues: (typeof schema.issues.$inferSelect)[] = [];
+    if (!baseline) {
+      await d.update(schema.sites).set({ baselineCrawlId: crawlId, status: 'ok' }).where(eq(schema.sites.id, site.id));
+    } else {
+      const changes = diffCrawls(baseline, { site: result.site, pages: result.pages }, { ignorePatterns: site.ignorePatterns });
+      const checked = new Set(result.pages.filter((p) => p.status !== -1).map((p) => p.url));
+      newIssues = await persistIssues(site.id, crawlId, changes, checked);
+      await refreshSiteStatus(site.id);
+      await d.update(schema.crawls).set({ newIssueCount: newIssues.length }).where(eq(schema.crawls.id, crawlId));
+    }
+    await track('crawl_completed', { workspaceId: ws.id, props: { siteId: site.id, trigger: crawl.trigger, pages: result.pages.length, newIssues: newIssues.length } });
+
+    const threshold = site.alertMinSeverity as Severity | 'off';
+    if (threshold !== 'off' && newIssues.some((i) => SEVERITY_RANK[i.severity as Severity] >= SEVERITY_RANK[threshold])) {
+      const [fresh] = await d.select().from(schema.sites).where(eq(schema.sites.id, site.id));
+      await sendDigest({ ws, site: fresh, crawl: { ...crawl, trigger: crawl.trigger }, newIssues, limits });
+    }
   } catch (e) {
-    await d.update(schema.crawls).set({ status: 'failed', error: (e as Error).message, finishedAt: new Date() }).where(eq(schema.crawls.id, crawlId));
-    await d.update(schema.sites).set({ status: 'error', lastCrawlAt: new Date() }).where(eq(schema.sites.id, site.id));
-    return;
-  }
-  await storeResult(crawlId, result);
-  await d.update(schema.sites).set({ lastCrawlAt: new Date() }).where(eq(schema.sites.id, site.id));
-
-  let newIssues: (typeof schema.issues.$inferSelect)[] = [];
-  if (!baseline) {
-    await d.update(schema.sites).set({ baselineCrawlId: crawlId, status: 'ok' }).where(eq(schema.sites.id, site.id));
-  } else {
-    const changes = diffCrawls(baseline, { site: result.site, pages: result.pages }, { ignorePatterns: site.ignorePatterns });
-    newIssues = await persistIssues(site.id, crawlId, changes);
-    await refreshSiteStatus(site.id);
-    await d.update(schema.crawls).set({ newIssueCount: newIssues.length }).where(eq(schema.crawls.id, crawlId));
-  }
-  await track('crawl_completed', { workspaceId: ws.id, props: { siteId: site.id, trigger: crawl.trigger, pages: result.pages.length, newIssues: newIssues.length } });
-
-  const threshold = site.alertMinSeverity as Severity | 'off';
-  if (threshold !== 'off' && newIssues.some((i) => SEVERITY_RANK[i.severity as Severity] >= SEVERITY_RANK[threshold])) {
-    const [fresh] = await d.select().from(schema.sites).where(eq(schema.sites.id, site.id));
-    await sendDigest({ ws, site: fresh, crawl: { ...crawl, trigger: crawl.trigger }, newIssues, limits });
+    console.error('[crawl] unexpected failure', crawlId, e);
+    await fail(`Internal error: ${(e as Error).message}`.slice(0, 500)).catch(() => {});
   }
 }
 

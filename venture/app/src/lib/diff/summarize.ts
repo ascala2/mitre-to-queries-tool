@@ -26,7 +26,7 @@ export const RULE_COPY: Record<Rule, RuleCopy> = {
   },
   robots_blocks_page: {
     label: 'Blocked by robots.txt',
-    headline: (n) => `robots.txt now blocks ${pages(n)} that were crawlable`,
+    headline: (n) => `robots.txt now blocks ${pages(n)} that ${v(n, 'was', 'were')} crawlable`,
     impact: 'Google can no longer crawl the affected pages, so updates are not picked up and they may lose rankings.',
   },
   page_5xx: {

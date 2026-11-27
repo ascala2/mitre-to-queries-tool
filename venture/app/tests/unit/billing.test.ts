@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import Stripe from 'stripe';
-import { applyStripeEvent, verifyWebhook, planFromPriceId, priceIdFor, type BillingStore, type BillingWorkspace } from '@/lib/billing';
+import { applyStripeEvent, verifyWebhook, planFromPriceId, priceIdFor, hasLiveSubscription, type BillingStore, type BillingWorkspace } from '@/lib/billing';
 
 const SECRET = 'whsec_unit_test';
 const stripe = new Stripe('sk_test_placeholder');
@@ -105,6 +105,24 @@ describe('applyStripeEvent', () => {
     expect((ws[0] as unknown as { subscriptionStatus: string }).subscriptionStatus).toBe('past_due');
     expect(ws[0].plan).toBe('agency');
     expect(notified).toEqual(['w1']);
+  });
+
+  it('H3: deleting a NON-current subscription does not downgrade', async () => {
+    ws[0] = { ...ws[0], plan: 'studio', stripeCustomerId: 'cus_1', stripeSubscriptionId: 'sub_new' };
+    const { store } = memStore(ws);
+    const r = await applyStripeEvent(evt('customer.subscription.deleted', { id: 'sub_old', customer: 'cus_1', status: 'canceled', metadata: { workspace_id: 'w1' } }) as never, store);
+    expect(r.handled).toBe(false);
+    expect(ws[0]).toMatchObject({ plan: 'studio', stripeSubscriptionId: 'sub_new' });
+    const r2 = await applyStripeEvent(evt('customer.subscription.updated', { id: 'sub_old', customer: 'cus_1', status: 'unpaid', metadata: { workspace_id: 'w1' }, items: { data: [] } }) as never, store);
+    expect(r2.handled).toBe(false);
+    expect(ws[0].plan).toBe('studio');
+  });
+
+  it('H3: paying workspaces are detected so Checkout is never offered again', () => {
+    expect(hasLiveSubscription({ stripeSubscriptionId: 'sub_1', subscriptionStatus: 'active' })).toBe(true);
+    expect(hasLiveSubscription({ stripeSubscriptionId: 'sub_1', subscriptionStatus: 'past_due' })).toBe(true);
+    expect(hasLiveSubscription({ stripeSubscriptionId: null, subscriptionStatus: 'canceled' })).toBe(false);
+    expect(hasLiveSubscription({ stripeSubscriptionId: 'sub_1', subscriptionStatus: 'canceled' })).toBe(false);
   });
 
   it('ignores unrelated events', async () => {

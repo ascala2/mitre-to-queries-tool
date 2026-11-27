@@ -15,6 +15,7 @@ export const testEnv: Record<string, string> = {
   STRIPE_WEBHOOK_SECRET: 'whsec_e2e_test_secret',
   RESEND_API_KEY: '',
   CRAWL_RPS: '20',
+  TRUSTED_PROXY_HOPS: '1',
   WORKER_HEALTH_PORT: String(WORKER_HEALTH_PORT),
   FIXTURE_PORT: String(FIXTURE_PORT),
 };
@@ -51,7 +52,7 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      command: `npx next build && npx next start -p ${APP_PORT}`,
+      command: `npx next build && NODE_ENV=production PORT=${APP_PORT} npx tsx server.ts`,
       port: APP_PORT,
       env: testEnv,
       reuseExistingServer: false,

@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { and, desc, eq, gte, ne } from 'drizzle-orm';
 import { db, schema } from '@/lib/db';
@@ -9,19 +10,36 @@ import { SeverityBadge, StatusBadge, fmtDate } from '@/components/ui';
 import { BRAND } from '@/lib/brand';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'SEO monitoring report', robots: { index: false, follow: false } };
+async function loadReportSite(token: string) {
+  if (!token || token.length < 20) return null;
+  const [site] = await db().select().from(schema.sites).where(eq(schema.sites.reportToken, token));
+  if (!site) return null;
+  const ws = await getWorkspace(site.workspaceId);
+  if (!ws) return null;
+  const limits = limitsFor(ws);
+  if (!limits.clientReports) return null;
+  return { site, ws, limits };
+}
+
+/** Unbranded (Agency+) reports must not mention IndexSiren anywhere, including <title>/meta. */
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const { token } = await params;
+  const r = await loadReportSite(token);
+  const robots = { index: false, follow: false };
+  if (!r) return { title: { absolute: 'Report not found' }, description: '', robots };
+  const title = `${r.site.name} — SEO monitoring report`;
+  return r.limits.unbrandedReports
+    ? { title: { absolute: title }, description: `SEO monitoring summary for ${r.site.name}.`, robots, openGraph: null, applicationName: null }
+    : { title: { absolute: `${title} · ${BRAND.name}` }, description: `SEO monitoring summary for ${r.site.name}. ${BRAND.reportFooter}.`, robots };
+}
 
 export default async function ReportPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ range?: string }> }) {
   const { token } = await params;
   const sp = await searchParams;
-  if (!token || token.length < 20) notFound();
+  const loaded = await loadReportSite(token);
+  if (!loaded) notFound();
+  const { site, limits } = loaded;
   const d = db();
-  const [site] = await d.select().from(schema.sites).where(eq(schema.sites.reportToken, token));
-  if (!site) notFound();
-  const ws = await getWorkspace(site.workspaceId);
-  if (!ws) notFound();
-  const limits = limitsFor(ws);
-  if (!limits.clientReports) notFound();
 
   const days = sp.range === '7' ? 7 : 30;
   const since = new Date(Date.now() - days * 86_400_000);

@@ -4,7 +4,7 @@ import { db, schema } from '@/lib/db';
 import { safeEqual } from '@/lib/crypto';
 import { rateLimit } from '@/lib/ratelimit';
 import { getWorkspace, limitsFor } from '@/lib/services/workspace';
-import { requestCrawl } from '@/lib/services/crawls';
+import { activeCrawl, reapStaleCrawls, requestCrawl } from '@/lib/services/crawls';
 import { activeSiteIds } from '@/lib/plans';
 
 /** Deploy webhook: POST /api/hooks/deploy/:siteId/:token triggers a crawl. Body is ignored. */
@@ -21,6 +21,10 @@ export async function POST(_req: Request, { params }: { params: Promise<{ siteId
   if (!activeSiteIds(all, limits).has(site.id)) {
     return NextResponse.json({ error: `Site is paused: over the ${limits.name} plan site limit` }, { status: 402 });
   }
+  // A check is already queued/running: report it without spending the daily quota (CI retries).
+  await reapStaleCrawls(site.id);
+  const [running] = await activeCrawl(site.id);
+  if (running) return NextResponse.json({ ok: true, crawlId: running.id, alreadyRunning: true }, { status: 202 });
   const rl = await rateLimit(`deploy:${site.id}`, limits.deployCrawlsPerDay, 86400);
   if (!rl.allowed) {
     return NextResponse.json(

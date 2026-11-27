@@ -158,7 +158,7 @@ export default function Landing() {
                 <ul className="mt-4 space-y-2 text-sm text-slate-700">
                   {g.items.map((i) => (
                     <li key={i} className="flex gap-2">
-                      <span className="text-slate-400">–</span>
+                      <span className="text-slate-500" aria-hidden="true">–</span>
                       {i}
                     </li>
                   ))}
@@ -228,7 +228,7 @@ export default function Landing() {
             <details key={f.q} className="group py-4">
               <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-slate-900">
                 {f.q}
-                <span className="ml-4 text-slate-400 transition group-open:rotate-45">+</span>
+                <span className="ml-4 text-slate-500 transition group-open:rotate-45">+</span>
               </summary>
               <div className="mt-3 text-sm leading-relaxed text-slate-600">{f.a}</div>
             </details>
@@ -270,7 +270,7 @@ function DigestPreview() {
           <div className="font-medium">1 page that used to load now returns 404</div>
           <div className="text-slate-600">Links and rankings pointing at it are lost unless it’s restored or redirected.</div>
         </div>
-        <p className="text-xs text-slate-400">Illustrative example, not a real customer.</p>
+        <p className="text-xs text-slate-500">Illustrative example, not a real customer.</p>
       </div>
     </div>
   );

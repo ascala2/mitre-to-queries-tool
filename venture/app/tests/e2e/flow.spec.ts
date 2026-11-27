@@ -7,7 +7,8 @@ import { testEnv } from '../../playwright.config';
 import { BAD_DEPLOY } from '../fixtures/site';
 
 const FIXTURE = `http://127.0.0.1:${testEnv.FIXTURE_PORT}`;
-const SHOTS = path.resolve(import.meta.dirname, '../../../screenshots');
+// Committed screenshots are only rewritten by `npm run screenshots` (E2E_SCREENSHOTS=1).
+const SHOTS = process.env.E2E_SCREENSHOTS === '1' ? path.resolve(import.meta.dirname, '../../../screenshots') : path.resolve(import.meta.dirname, '../../test-results/screenshots');
 const EMAIL = `owner+${Date.now()}@agency.example`;
 
 test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
@@ -60,9 +61,9 @@ test('free instant check finds current problems', async ({ page, request }) => {
   await page.getByRole('button', { name: 'Run free check' }).first().click();
   await page.waitForURL(/\/check\//);
   await expect(page.getByTestId('check-result')).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText(/declare a canonical on a different host/)).toBeVisible();
-  await expect(page.getByText(/linked internally return 4xx/)).toBeVisible();
-  await expect(page.getByText(/have no <title>/)).toBeVisible();
+  await expect(page.getByText(/declares a canonical on a different host/)).toBeVisible();
+  await expect(page.getByText(/linked internally returns 4xx/)).toBeVisible();
+  await expect(page.getByText(/has no <title>/)).toBeVisible();
   await shot(page, 'instant-check-result');
 });
 
@@ -70,6 +71,18 @@ test('instant check refuses internal addresses (SSRF guard)', async ({ request }
   const r = await request.post('/api/instant-check', { data: { url: 'http://169.254.169.254/latest/meta-data/' } });
   expect(r.status()).toBe(400);
   expect((await r.json()).error).toMatch(/private|reserved/);
+});
+
+test('H4: spoofed X-Forwarded-For hops do not bypass the instant-check rate limit', async ({ request }) => {
+  const statuses: number[] = [];
+  for (let i = 0; i < 6; i++) {
+    const r = await request.post('/api/instant-check', {
+      data: { url: FIXTURE },
+      headers: { 'x-forwarded-for': `203.0.113.${i + 10}` },
+    });
+    statuses.push(r.status());
+  }
+  expect(statuses).toContain(429);
 });
 
 test('signup, add site, baseline, bad deploy, alerts, report, billing', async ({ page, request }) => {
@@ -148,12 +161,33 @@ test('signup, add site, baseline, bad deploy, alerts, report, billing', async ({
   await page.goto(reportUrl);
   await expect(page.getByTestId('report-summary')).toContainText('potential SEO problems were detected');
   await expect(page.getByTestId('report-branding')).toHaveCount(0);
+  // M3: unbranded means no product name in the title or meta description either
+  expect(await page.title()).not.toMatch(/IndexSiren/i);
+  expect(await page.locator('meta[name="description"]').getAttribute('content')).not.toMatch(/IndexSiren/i);
+  expect(await page.content()).not.toMatch(/IndexSiren/i);
 
   // --- noise controls: snooze one issue
   await page.goto(siteUrl);
   await page.locator('[data-rule="title_removed"]').getByRole('button', { name: 'Snooze 7d' }).click();
   await expect(page.locator('[data-rule="title_removed"]')).toHaveCount(0);
   await expect(page.getByText('1 snoozed')).toBeVisible();
+
+  // --- L3: settings save works without JavaScript (plain form POST + redirect)
+  {
+    const noJs = await page.context().browser()!.newContext({ javaScriptEnabled: false, baseURL: testEnv.APP_URL });
+    await noJs.addCookies(await page.context().cookies());
+    const p2 = await noJs.newPage();
+    await p2.goto(siteUrl);
+    await p2.locator('#settings input[name=name]').fill('Acme Widgets Ltd');
+    await Promise.all([p2.waitForURL(/saved=1/, { timeout: 15_000 }), p2.locator('#settings button').click()]);
+    await expect(p2.getByText('Settings saved.')).toBeVisible();
+    await p2.locator('#settings input[name=sitemapUrl]').fill('https://elsewhere.example/sitemap.xml');
+    await Promise.all([p2.waitForURL(/settingsError=/, { timeout: 15_000 }), p2.locator('#settings button').click()]);
+    await expect(p2.locator('#settings [role=alert]')).toContainText('same host');
+    await noJs.close();
+    await page.goto(siteUrl);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Acme Widgets Ltd');
+  }
 
   // --- billing: start checkout (mock provider)
   await page.goto('/app/billing');
@@ -204,11 +238,21 @@ test('signup, add site, baseline, bad deploy, alerts, report, billing', async ({
   await page.goto('/app/billing');
   await expect(page.getByTestId('current-plan')).toContainText('Freelancer');
   await expect(page.getByTestId('plan-pill')).toHaveText('Freelancer');
+  // H3: a paying workspace is never offered a second Checkout, only the billing portal
+  await expect(page.getByTestId('checkout-agency-monthly')).toHaveCount(0);
+  await expect(page.getByTestId('change-agency')).toBeVisible();
 
   // Freelancer reports carry branding
   await page.goto(reportUrl);
   await expect(page.getByTestId('report-branding')).toContainText('Monitored by IndexSiren');
   await shot(page, 'client-report');
+
+  // M5: the report link can be rotated from the UI; the old link stops working
+  await page.goto(siteUrl);
+  await page.getByTestId('rotate-report').click();
+  await expect(page.getByTestId('report-url')).not.toHaveText(reportUrl);
+  const old = await request.get(reportUrl);
+  expect(old.status()).toBe(404);
 
   const active = await db.query("select count(*)::int as n from events where name = 'subscription_active' and workspace_id = $1", [workspaceId]);
   expect(active.rows[0].n).toBe(1);

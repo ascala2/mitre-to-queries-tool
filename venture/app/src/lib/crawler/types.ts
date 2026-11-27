@@ -39,6 +39,8 @@ export interface SiteSnapshot {
   sitemapUrl: string | null;
   sitemapFound: boolean;
   sitemapUrlCount: number;
+  /** Set when the start URL redirected to another host and the crawl adopted it. */
+  effectiveUrl?: string | null;
 }
 
 export interface CrawlResult {

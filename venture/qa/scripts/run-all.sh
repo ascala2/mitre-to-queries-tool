@@ -3,6 +3,8 @@
 # `npm run build` done in venture/app, and these /etc/hosts lines (local-only names used by the SSRF tests):
 #   127.0.0.1 loopback.qa-ssrf.test | 10.0.0.7 ten.qa-ssrf.test | 169.254.169.254 metadata.qa-ssrf.test
 #   192.168.1.5 lan.qa-ssrf.test | ::1 v6loop.qa-ssrf.test | 127.0.0.1 redirector.qa-ssrf.test | 93.184.215.14 public.qa-ssrf.test
+# Web instances run via the app's server.ts (npm start), with TRUSTED_PROXY_HOPS=2 so the
+# X-Forwarded-For values the scripts send act as if set by one trusted reverse proxy.
 # Instances: :3200 APP_ENV=test, :3300 APP_ENV=development, :3400 APP_ENV=test + Stripe (via logging proxy :12112), worker (test).
 set -euo pipefail
 QA="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,14 +18,14 @@ source "$QA/scripts/env-qa.sh"
 npx tsx scripts/migrate.ts
 node "$QA/scripts/qa-fixture.mjs" 4500 >"$LOGS/fixture.log" 2>&1 &
 node "$QA/scripts/stripe-log-proxy.mjs" 12112 http://localhost:12111 "$LOGS/stripe-req.jsonl" >"$LOGS/proxy.log" 2>&1 &
-npx next start -p 3200 >"$LOGS/app.log" 2>&1 &
+NODE_ENV=production PORT=3200 TRUSTED_PROXY_HOPS=2 npx tsx server.ts >"$LOGS/app.log" 2>&1 &
 npx tsx src/worker/index.ts >"$LOGS/worker.log" 2>&1 &
-APP_ENV=development APP_URL=http://localhost:3300 npx next start -p 3300 >"$LOGS/appdev.log" 2>&1 &
+APP_ENV=development APP_URL=http://localhost:3300 NODE_ENV=production PORT=3300 TRUSTED_PROXY_HOPS=2 npx tsx server.ts >"$LOGS/appdev.log" 2>&1 &
 APP_URL=http://localhost:3400 STRIPE_SECRET_KEY=sk_test_qa STRIPE_API_BASE=http://localhost:12112 \
   STRIPE_PRICE_FREELANCER_MONTHLY=price_fm STRIPE_PRICE_FREELANCER_ANNUAL=price_fa STRIPE_PRICE_AGENCY_MONTHLY=price_am \
   STRIPE_PRICE_AGENCY_ANNUAL=price_aa STRIPE_PRICE_STUDIO_MONTHLY=price_sm STRIPE_PRICE_STUDIO_ANNUAL=price_sa \
-  npx next start -p 3400 >"$LOGS/appstripe.log" 2>&1 &
-sleep 10
+  NODE_ENV=production PORT=3400 TRUSTED_PROXY_HOPS=2 npx tsx server.ts >"$LOGS/appstripe.log" 2>&1 &
+sleep 20
 export STRIPE_LOG="$LOGS/stripe-req.jsonl"
 node "$QA/scripts/t-auth-idor.mjs"
 node "$QA/scripts/t-idor-control.mjs"

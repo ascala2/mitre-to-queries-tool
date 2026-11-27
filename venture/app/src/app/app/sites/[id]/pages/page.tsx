@@ -44,8 +44,8 @@ export default async function PagesExplorer({ params, searchParams }: { params: 
         {crawl ? ` · robots.txt ${crawl.robotsStatus ?? '—'} · sitemap ${crawl.sitemapFound ? `${crawl.sitemapUrlCount} URLs` : 'not found'}` : ''}
       </p>
       <form className="mt-4 flex flex-wrap gap-2">
-        <input name="q" defaultValue={sp.q} placeholder="Filter by URL or title" className="input max-w-xs" />
-        <select name="f" defaultValue={f} className="input max-w-[180px]">
+        <input name="q" aria-label="Filter by URL or title" defaultValue={sp.q} placeholder="Filter by URL or title" className="input max-w-xs" />
+        <select name="f" aria-label="Page filter" defaultValue={f} className="input max-w-[180px]">
           {Object.entries(FILTERS).map(([k, v]) => (
             <option key={k} value={k}>
               {v}
@@ -82,11 +82,11 @@ export default async function PagesExplorer({ params, searchParams }: { params: 
                     {p.redirectChain.length ? <div className="text-slate-500">→ {p.finalUrl}</div> : null}
                   </td>
                   <td className="max-w-[220px] truncate px-3 py-2" title={p.title ?? ''}>
-                    {p.title ?? <span className="text-slate-400">—</span>}
+                    {p.title ?? <span className="text-slate-500">—</span>}
                   </td>
-                  <td className="max-w-[160px] truncate px-3 py-2">{p.h1 ?? <span className="text-slate-400">—</span>}</td>
+                  <td className="max-w-[160px] truncate px-3 py-2">{p.h1 ?? <span className="text-slate-500">—</span>}</td>
                   <td className="max-w-[200px] truncate px-3 py-2 font-mono" title={p.canonical ?? ''}>
-                    {p.canonical ? (selfCanon ? 'self' : p.canonical) : <span className="text-slate-400">—</span>}
+                    {p.canonical ? (selfCanon ? 'self' : p.canonical) : <span className="text-slate-500">—</span>}
                   </td>
                   <td className="px-3 py-2">{[p.metaRobots, p.xRobotsTag ? `X-Robots: ${p.xRobotsTag}` : null].filter(Boolean).join('; ') || '—'}</td>
                   <td className="px-3 py-2">{p.jsonld && p.jsonld.count ? `${p.jsonld.validCount}/${p.jsonld.count} ${p.jsonld.types.join(', ')}` : '—'}</td>

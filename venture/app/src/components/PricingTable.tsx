@@ -39,7 +39,7 @@ export function PricingTable({ ctaHref = '/login' }: { ctaHref?: string }) {
           onClick={() => setAnnual(true)}
           className={`rounded-full px-3 py-1 ${annual ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
         >
-          Annual <span className={annual ? 'text-orange-300' : 'text-orange-600'}>· 2 months free</span>
+          Annual <span className={annual ? 'text-orange-300' : 'text-orange-800'}>· 2 months free</span>
         </button>
       </div>
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -63,7 +63,7 @@ export function PricingTable({ ctaHref = '/login' }: { ctaHref?: string }) {
               <ul className="mt-4 flex-1 space-y-2 text-sm text-slate-700">
                 {features(id).map((f) => (
                   <li key={f} className="flex gap-2">
-                    <span className="text-emerald-600">✓</span>
+                    <span className="text-emerald-700" aria-hidden="true">✓</span>
                     {f}
                   </li>
                 ))}

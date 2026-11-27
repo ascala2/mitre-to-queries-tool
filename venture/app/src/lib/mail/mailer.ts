@@ -31,6 +31,9 @@ export class ResendMailer implements Mailer {
 
 /** Dev/test: logs to console and stores in dev_emails so tests can read magic links. */
 export class DevMailer implements Mailer {
+  constructor() {
+    if (!isDevLike()) throw new Error('DevMailer cannot be used when APP_ENV=production');
+  }
   async send(msg: MailMessage) {
     console.log(`\n[DevMailer] to=${msg.to} subject=${msg.subject}\n${msg.text}\n`);
     await db().insert(schema.devEmails).values({ to: msg.to.toLowerCase(), subject: msg.subject, text: msg.text, html: msg.html ?? null });
@@ -44,10 +47,15 @@ export function getMailer(): Mailer {
   if (key) mailer = new ResendMailer(key);
   else if (isDevLike()) mailer = new DevMailer();
   else {
-    // Production without a key: log only (never silently store emails in prod DB).
-    mailer = { send: async (m) => console.warn(`[mail] RESEND_API_KEY missing; dropped email to ${m.to}: ${m.subject}`) };
+    // Never fall back to DevMailer (it stores sign-in links in the DB) in production.
+    throw new Error('RESEND_API_KEY is not set and APP_ENV=production: refusing to use DevMailer. Configure Resend or set APP_ENV=development.');
   }
   return mailer;
+}
+
+/** For tests. */
+export function resetMailerForTests() {
+  mailer = null;
 }
 
 /** Minimal HTML escaping for templated emails. */
