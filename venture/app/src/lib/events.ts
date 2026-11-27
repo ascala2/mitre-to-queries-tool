@@ -10,7 +10,9 @@ export type EventName =
   | 'subscription_canceled'
   | 'payment_failed'
   | 'instant_check_run'
-  | 'trial_expired';
+  | 'trial_expired'
+  | 'subscribe_requested'
+  | 'subscribe_confirmed';
 
 /** Internal product analytics. Never throws. */
 export async function track(name: EventName, o: { workspaceId?: string | null; userId?: string | null; props?: Record<string, unknown> } = {}) {

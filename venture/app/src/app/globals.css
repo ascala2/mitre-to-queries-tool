@@ -27,3 +27,21 @@ body { background: #fafaf9; color: var(--color-ink); -webkit-font-smoothing: ant
 .prose-legal h2 { @apply text-lg font-semibold mt-8 mb-2; }
 .prose-legal p, .prose-legal li { @apply text-slate-700 leading-relaxed mb-3; }
 .prose-legal ul { @apply list-disc pl-6; }
+
+/* Rendered markdown (guides) */
+.prose-guide { @apply text-slate-800 leading-relaxed; }
+.prose-guide h2 { @apply mt-10 mb-3 text-xl font-semibold tracking-tight text-slate-900; }
+.prose-guide h3 { @apply mt-8 mb-2 text-lg font-semibold text-slate-900; }
+.prose-guide p { @apply my-4; }
+.prose-guide ul { @apply my-4 list-disc pl-6; }
+.prose-guide ol { @apply my-4 list-decimal pl-6; }
+.prose-guide li { @apply my-1; }
+.prose-guide a { @apply underline underline-offset-2 text-slate-900; }
+.prose-guide code { @apply rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.9em]; }
+.prose-guide pre { @apply my-4 overflow-x-auto rounded-md bg-slate-900 p-4 text-xs text-slate-100; }
+.prose-guide pre code { @apply bg-transparent p-0 text-slate-100; }
+.prose-guide table { @apply my-6 w-full border-collapse text-sm; }
+.prose-guide th, .prose-guide td { @apply border border-slate-200 px-3 py-2 text-left align-top; }
+.prose-guide th { @apply bg-slate-50; }
+.prose-guide hr { @apply my-8 border-slate-200; }
+.prose-guide blockquote { @apply my-4 border-l-4 border-slate-200 pl-4 text-slate-600; }

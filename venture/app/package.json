@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "next dev -p ${PORT:-3000}",
+    "prebuild": "tsx scripts/sync-content.ts",
     "build": "next build",
+    "content:sync": "tsx scripts/sync-content.ts",
     "start": "NODE_ENV=production tsx server.ts",
     "worker": "tsx src/worker/index.ts",
     "db:migrate": "tsx scripts/migrate.ts",
@@ -21,6 +23,7 @@
   "dependencies": {
     "cheerio": "^1.2.0",
     "drizzle-orm": "^0.45.4",
+    "marked": "^18.3.0",
     "next": "^15.5.29",
     "pg": "^8.23.1",
     "pg-boss": "^12.40.0",
