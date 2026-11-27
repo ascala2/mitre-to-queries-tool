@@ -1,6 +1,6 @@
 ---
 title: "Next.js shipped noindex to production? Find the source and fix it"
-description: "Five ways a Next.js app ends up noindex in production (metadata, robots.ts, headers, middleware, env checks), how to trace each one, and a guard to stop it."
+description: "Five ways a Next.js app ships noindex to production (metadata, robots.ts, headers, middleware, env checks), how to trace each, and a guard to stop it."
 slug: nextjs-noindex-in-production
 date: 2026-11-27
 keywords:
@@ -109,7 +109,7 @@ Check `middleware.ts` (called `proxy.ts` in newer Next.js versions) for `respons
 This is the most common pattern, and it's subtle. Someone writes (illustrative example):
 
 ```ts
-// ❌ looks safe, isn't
+// Looks safe. Isn't.
 const isProd = process.env.NODE_ENV === 'production'
 export const metadata = { robots: isProd ? { index: true } : { index: false } }
 ```
@@ -117,7 +117,7 @@ export const metadata = { robots: isProd ? { index: true } : { index: false } }
 But `next build` runs with `NODE_ENV=production` for **every** deployment, previews included. This check doesn't keep previews out of Google. So someone "fixes" it with a platform variable:
 
 ```ts
-// ❌ also risky
+// Also risky.
 const isProd = process.env.VERCEL_ENV === 'production'
 ```
 

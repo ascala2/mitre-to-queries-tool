@@ -2,7 +2,7 @@ import { MarketingShell } from '@/components/marketing';
 import { PricingTable } from '@/components/PricingTable';
 import { BRAND } from '@/lib/brand';
 
-export const metadata = { title: 'Pricing' };
+export const metadata = { title: 'Pricing', alternates: { canonical: '/pricing' } };
 
 export default function PricingPage() {
   return (

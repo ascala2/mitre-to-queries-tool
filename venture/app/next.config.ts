@@ -22,6 +22,13 @@ const csp = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ['pg', 'pg-boss', 'undici', 'cheerio'],
+  async redirects() {
+    return [
+      { source: '/blog', destination: '/guides', permanent: true },
+      { source: '/blog/:slug', destination: '/guides/:slug', permanent: true },
+      { source: '/guides/deploy-mistakes', destination: '/deploy-mistakes', permanent: true },
+    ];
+  },
   async headers() {
     return [
       {

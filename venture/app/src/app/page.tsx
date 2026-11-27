@@ -4,6 +4,11 @@ import { InstantCheckForm } from '@/components/InstantCheckForm';
 import { PricingTable } from '@/components/PricingTable';
 import { SeverityBadge } from '@/components/ui';
 import { BRAND } from '@/lib/brand';
+import { JsonLd } from '@/components/JsonLd';
+import { PLANS } from '@/lib/plans';
+import { appUrl } from '@/lib/env';
+
+export const metadata = { alternates: { canonical: '/' } };
 
 const DETECTS: { sev: 'critical' | 'warning' | 'info'; items: string[] }[] = [
   {
@@ -31,6 +36,23 @@ const DETECTS: { sev: 'critical' | 'warning' | 'info'; items: string[] }[] = [
     items: ['Title and meta description edits', 'New pages', 'Visible text changes', 'robots.txt edits that block nothing new'],
   },
 ];
+
+/** Plain-text answers for FAQPage structured data (must match the visible answers). */
+const FAQ_PLAIN: Record<string, string> = {
+  'Doesn’t Search Console / Ahrefs do this?':
+    'Partly, and they’re worth keeping. Search Console reports indexing problems once Google has recrawled the page, which takes days. Ahrefs Webmaster Tools and Semrush run full-site audits on a schedule and email you a health score. IndexSiren answers a narrower question: what changed since the last good state, and does it matter? It can run seconds after a deploy, ranks changes by severity, and sends nothing when nothing important changed.',
+  'How is this different from URL-list monitors?':
+    'Tools that watch a list of URLs only cover pages you remembered to add. IndexSiren crawls the site (internal links plus your sitemap), up to your plan’s page cap, so a template change that breaks 40 blog posts shows up even if you never listed them.',
+  'Will I get flooded with alerts?':
+    'No. You get at most one digest per crawl, and only when there is something at Warning level or above. Issues you’ve already seen aren’t repeated. You can snooze issues, ignore URL patterns, or accept the current state as the new baseline in one click.',
+  'Does it render JavaScript?':
+    'Not in v1. IndexSiren reads the HTML your server sends, which is what Webflow, Framer, most WordPress themes and server-rendered frameworks deliver. If a site only renders content with client-side JavaScript, we tell you that results may be incomplete.',
+  'Is the crawler polite?':
+    'Yes. IndexSiren’s crawler obeys robots.txt, makes at most 2 requests per second per site, identifies itself clearly, and only requests HTML pages on the host you add.',
+  'Do I need to verify site ownership?': 'No. We only read public pages, as any crawler would. You can add client sites without asking them for Search Console access.',
+  'What happens after the 14-day trial?':
+    'Your workspace moves to the Free plan (1 site, weekly checks) unless you choose a paid plan. We never ask for a card to start.',
+};
 
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
@@ -94,6 +116,30 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
 export default function Landing() {
   return (
     <MarketingShell>
+      <JsonLd
+        data={{
+          '@context': 'https://schema.org',
+          '@type': 'SoftwareApplication',
+          name: BRAND.name,
+          applicationCategory: 'BusinessApplication',
+          operatingSystem: 'Web',
+          url: appUrl() + '/',
+          description: 'SEO regression monitoring: crawls sites after each deploy and alerts on noindex, robots.txt blocks, canonical mistakes, 404s and more.',
+          offers: (['free', 'freelancer', 'agency', 'studio'] as const).map((id) => ({
+            '@type': 'Offer',
+            name: PLANS[id].name,
+            price: PLANS[id].priceMonthly.toFixed(2),
+            priceCurrency: 'USD',
+          })),
+        }}
+      />
+      <JsonLd
+        data={{
+          '@context': 'https://schema.org',
+          '@type': 'FAQPage',
+          mainEntity: FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: FAQ_PLAIN[f.q] } })),
+        }}
+      />
       {/* Hero */}
       <section className="border-b border-slate-200 bg-gradient-to-b from-white to-stone-50">
         <div className="mx-auto grid max-w-6xl gap-12 px-5 py-16 md:py-24 lg:grid-cols-[1.1fr_1fr] lg:items-center">

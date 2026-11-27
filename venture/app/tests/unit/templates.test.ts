@@ -31,3 +31,26 @@ describe('lifecycle templates', () => {
     expect(renderLifecycle('trial_ended', { ...ctx, siteCount: 3 }).text).toContain('2 of your 3 sites are paused');
   });
 });
+
+describe('guides content', async () => {
+  const c = await import('@/lib/content');
+  it('parses front matter and draft status', () => {
+    const g = c.parseGuide('---\ntitle: "Hello: world"\ndescription: d\nslug: hello-world\nstatus: published\nkeywords:\n  - a\n---\n# Hello\n\nBody', 'x.md')!;
+    expect(g).toMatchObject({ title: 'Hello: world', slug: 'hello-world', published: true });
+    expect(c.parseGuide('---\ntitle: t\nstatus: DRAFT (pending)\n---\nx', 'y.md')!.published).toBe(false);
+    expect(c.parseGuide('# Only H1\n\ntext', 'only-h1.md')!).toMatchObject({ title: 'Only H1', slug: 'only-h1', published: false });
+  });
+  it('rewrites own links and /blog URLs', () => {
+    const html = c.renderMarkdown('# T\n\n[a](https://indexsiren.com/check?utm_source=blog) [b](/blog/seo-ci) [c](/guides/deploy-mistakes) [d](https://example.com/x)');
+    expect(html).toContain('href="/check?utm_source=blog"');
+    expect(html).toContain('href="/guides/seo-ci"');
+    expect(html).toContain('href="/deploy-mistakes"');
+    expect(html).toContain('href="https://example.com/x"');
+    expect(html).not.toContain('<h1');
+  });
+  it('the committed content parses', () => {
+    const all = c.listGuides();
+    expect(all.length).toBeGreaterThan(0);
+    for (const g of all) expect(g.title.length).toBeGreaterThan(5);
+  });
+});

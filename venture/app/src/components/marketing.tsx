@@ -38,6 +38,12 @@ export function MarketingFooter() {
           <Link href="/pricing" className="hover:text-slate-900">
             Pricing
           </Link>
+          <Link href="/guides" className="hover:text-slate-900">
+            Guides
+          </Link>
+          <Link href="/deploy-mistakes" className="hover:text-slate-900">
+            Deploy checklist
+          </Link>
           <Link href="/bot" className="hover:text-slate-900">
             {BRAND.botName}
           </Link>

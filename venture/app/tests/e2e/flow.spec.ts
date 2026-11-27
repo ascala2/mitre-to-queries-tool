@@ -85,6 +85,53 @@ test('H4: spoofed X-Forwarded-For hops do not bypass the instant-check rate limi
   expect(statuses).toContain(429);
 });
 
+test('guides render; checklist page captures email with double opt-in', async ({ page, request }) => {
+  await page.goto('/guides');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Guides');
+  await page.goto('/guides/noindex-after-deploy');
+  await expect(page.getByTestId('draft-banner')).toBeVisible();
+  expect(await page.locator('meta[name="robots"]').getAttribute('content')).toMatch(/noindex/);
+  expect(await page.locator('link[rel="canonical"]').getAttribute('href')).toBe(`${testEnv.APP_URL}/guides/noindex-after-deploy`);
+  // internal links from drafts' /blog/ URLs are rewritten
+  expect(await page.locator('.prose-guide a[href^="/blog/"]').count()).toBe(0);
+
+  const subEmail = `reader+${Date.now()}@example.com`;
+  await page.goto('/deploy-mistakes');
+  await page.getByLabel('Email address').first().fill(subEmail);
+  await page.getByRole('button', { name: 'Send me the checklist' }).first().click();
+  await expect(page.getByTestId('subscribe-status').first()).toContainText('Check your inbox');
+  const mail = await latestEmail(request, subEmail, /Confirm/);
+  expect(mail.text).toContain('Unsubscribe:');
+  const link = mail.text.match(/https?:\/\/\S+\/subscribe\/confirm\?token=\S+/)![0];
+  await page.goto(link);
+  await page.getByRole('button', { name: 'Confirm subscription' }).click();
+  await expect(page.getByTestId('subscribe-confirm')).toContainText('You’re subscribed');
+  const db = new pg.Client({ connectionString: testEnv.DATABASE_URL });
+  await db.connect();
+  const { rows } = await db.query('select status from subscribers where email = $1', [subEmail]);
+  expect(rows[0].status).toBe('confirmed');
+  await db.end();
+  // re-using the confirm link does nothing
+  await page.goto(link);
+  await page.getByRole('button', { name: 'Confirm subscription' }).click();
+  await expect(page.getByTestId('subscribe-confirm')).toContainText('expired or was already used');
+});
+
+test('own SEO: sitemap, robots, OG image, structured data', async ({ page, request }) => {
+  const sm = await (await request.get('/sitemap.xml')).text();
+  expect(sm).toContain(`${testEnv.APP_URL}/pricing`);
+  expect(sm).not.toContain('/privacy');
+  const robots = await (await request.get('/robots.txt')).text();
+  expect(robots).toMatch(/Disallow: \/app/);
+  const og = await request.get('/og');
+  expect(og.headers()['content-type']).toBe('image/png');
+  await page.goto('/');
+  const types = await page.locator('script[type="application/ld+json"]').evaluateAll((els) => els.map((e) => JSON.parse(e.textContent || '{}')['@type']));
+  expect(types).toEqual(expect.arrayContaining(['SoftwareApplication', 'FAQPage']));
+  expect(await page.locator('meta[property="og:image"]').getAttribute('content')).toContain('/og');
+  expect(await page.locator('link[rel="canonical"]').getAttribute('href')).toMatch(new RegExp(`^${testEnv.APP_URL}/?$`));
+});
+
 test('signup, add site, baseline, bad deploy, alerts, report, billing', async ({ page, request }) => {
   await setFixture(request, {});
 

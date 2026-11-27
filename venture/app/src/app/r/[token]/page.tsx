@@ -26,10 +26,10 @@ export async function generateMetadata({ params }: { params: Promise<{ token: st
   const { token } = await params;
   const r = await loadReportSite(token);
   const robots = { index: false, follow: false };
-  if (!r) return { title: { absolute: 'Report not found' }, description: '', robots };
+  if (!r) return { title: { absolute: 'Report not found' }, description: '', robots, openGraph: null, twitter: null, applicationName: null };
   const title = `${r.site.name} — SEO monitoring report`;
   return r.limits.unbrandedReports
-    ? { title: { absolute: title }, description: `SEO monitoring summary for ${r.site.name}.`, robots, openGraph: null, applicationName: null }
+    ? { title: { absolute: title }, description: `SEO monitoring summary for ${r.site.name}.`, robots, openGraph: null, twitter: null, applicationName: null }
     : { title: { absolute: `${title} · ${BRAND.name}` }, description: `SEO monitoring summary for ${r.site.name}. ${BRAND.reportFooter}.`, robots };
 }
 

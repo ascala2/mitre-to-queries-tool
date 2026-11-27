@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { marked } from 'marked';
+import { BRAND } from './brand';
 
 export interface Guide {
   slug: string;
@@ -82,7 +83,20 @@ export function getGuide(slug: string): Guide | null {
 export function renderMarkdown(md: string): string {
   // Drop a leading H1: the page renders the title itself.
   const withoutH1 = md.replace(/^\s*#\s+.+\n/, '');
-  return marked.parse(withoutH1, { async: false, gfm: true }) as string;
+  const html = marked.parse(withoutH1, { async: false, gfm: true }) as string;
+  return rewriteLinks(html);
+}
+
+/**
+ * Make links to our own site relative (so they work on any host, incl. previews) and map the
+ * marketing drafts' /blog/<slug> URLs to /guides/<slug>.
+ */
+export function rewriteLinks(html: string): string {
+  const own = BRAND.url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return html
+    .replace(new RegExp(`href="${own}(/[^"]*)?"`, 'g'), (_m, p) => `href="${p || '/'}"`)
+    .replace(/href="\/blog\/([^"#?]+)/g, 'href="/guides/$1')
+    .replace(/href="\/guides\/deploy-mistakes"/g, 'href="/deploy-mistakes"');
 }
 
 /** The "N. Title" items under "### N." headings, with the first paragraph of each. */

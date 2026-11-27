@@ -1,7 +1,7 @@
 import { MarketingShell } from '@/components/marketing';
 import { BRAND } from '@/lib/brand';
 
-export const metadata = { title: 'Privacy policy (draft)', robots: { index: false } };
+export const metadata = { title: 'Privacy policy (draft)', robots: { index: false }, alternates: { canonical: '/privacy' } };
 
 export default function PrivacyPage() {
   return (

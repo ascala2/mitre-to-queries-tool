@@ -1,7 +1,7 @@
 import { MarketingShell } from '@/components/marketing';
 import { BRAND } from '@/lib/brand';
 
-export const metadata = { title: `About ${BRAND.botName}` };
+export const metadata = { title: `About ${BRAND.botName}`, alternates: { canonical: '/bot' } };
 
 export default function BotPage() {
   return (

@@ -1,7 +1,7 @@
 import { MarketingShell } from '@/components/marketing';
 import { BRAND } from '@/lib/brand';
 
-export const metadata = { title: 'Terms of service (draft)', robots: { index: false } };
+export const metadata = { title: 'Terms of service (draft)', robots: { index: false }, alternates: { canonical: '/terms' } };
 
 export default function TermsPage() {
   return (
