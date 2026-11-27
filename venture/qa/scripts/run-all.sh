@@ -53,3 +53,7 @@ sleep 2
 APP_ENV=test SSRF_TEST_ALLOW_HOSTS=127.0.0.1,localhost,redirector.qa-ssrf.test CRAWL_RPS=50 npx tsx "$QA/scripts/t-r2-offsite.mts"
 APP_ENV=test SSRF_TEST_ALLOW_HOSTS=127.0.0.1,localhost,redirector.qa-ssrf.test CRAWL_RPS=50 npx tsx "$QA/scripts/t-r2-offsite.mts" --apex
 QA_LOGS="$LOGS" bash "$QA/scripts/t-r2-h4-h1.sh"   # H4 with default TRUSTED_PROXY_HOPS, bare next start, H1 boot refusal (temporarily swaps app/.env)
+# ---- Round 3 additions (R2-H1 / R2-L1 fixes)
+APP_ENV=test npx tsx "$QA/scripts/t-r3-redirects.mts"   # edge cases with a simulated web (apex/www, http->https, eTLDs, cross-domain)
+node "$QA/scripts/t-r3-e2e.mjs"                          # cross-domain move end-to-end through the worker (one digest, dedup, resolve)
+QA_LOGS="$LOGS" bash "$QA/scripts/t-r3-bare.sh"          # bare next start refuses in production

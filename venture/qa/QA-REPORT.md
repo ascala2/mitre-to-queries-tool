@@ -189,3 +189,42 @@
 
 ### Round 2 scripts
 `t-r2-h4-h1.sh` (temporarily swaps `app/.env` and restores it), `t-r2-dupsub.mjs`, `t-r2-offsite.mts` (and `--apex`). The fixture gained a `hostRedirectAllTo` state. All are appended to `run-all.sh`.
+
+---
+
+## Round 3: R2-H1 / R2-L1 fixes (commit `d7e5762`)
+
+- **Harness integrity:** `git diff 31f1b7c d7e5762 -- venture/qa` is empty, so engineering did not touch the QA checks.
+- **My harness changes this round:**
+  - `env-qa.sh` adds `redirector.qa-ssrf.test` to the *test-only* SSRF allow-list. This lets the off-domain target be fetched so I can prove it is still not adopted. The SSRF scripts set their own allow-lists, so this change doesn't affect them.
+  - New scripts `t-r3-redirects.mts`, `t-r3-e2e.mjs` and `t-r3-bare.sh`, appended to `run-all.sh`.
+- **`t-r3-redirects.mts`:** drives `crawlSite` + `diffCrawls` through an injected fetcher that simulates the web. This lets me test https and real public suffixes without network access.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Apex→www at baseline is adopted | **PASS** | `effective_url=https://www.example.com/`. 4 pages were crawled on www, and an unchanged re-crawl raised nothing. |
+| Later www→apex flip | **PASS** | Exactly one CRITICAL `site_redirects_offsite`, plus a WARNING `page_redirects` per baseline page. The crawl stays on the baseline host and doesn't silently re-home. |
+| http→https on the same host | **PASS** | 4 clean 200 pages over https, nothing adopted (not needed), and an unchanged re-crawl raised nothing. |
+| Subdomain → another subdomain of the same eTLD+1 | **PASS** | `blog.example.net`→`www.example.net` and `shop.example.co.uk`→`www.example.co.uk` are adopted. `example.co.uk`→`other.co.uk` and `alice.github.io`→`bob.github.io` (private suffix) are **not**. |
+| Cross-domain redirect at baseline | **PASS** | Not adopted (no pages crawled on the other domain). It is recorded in `start_final_url`, with the note "(a different domain); not following it". A re-crawl with the same redirect raises no alert. |
+| Cross-domain move later, unit level | **PASS** | For both add styles (final host / bare domain): exactly one CRITICAL `site_redirects_offsite`, and no pages crawled on the new domain. My round-2 repro `t-r2-offsite.mts --apex` now raises an alert (was 0). |
+| Cross-domain move later, end to end through the worker | **PASS** | `t-r3-e2e.mjs`, 5/5: one CRITICAL issue (`after=redirector.qa-ssrf.test:4501`), 0 pages stored for the other domain, and **one** digest ("[Critical] r3-site: 1 critical, 7 warnings", headline "The site now redirects to redirector.qa-ssrf.test:4501"). A second crawl sent no new digest, and the issue auto-resolved once the redirect was removed. |
+| Redirect to a private IP still blocked | **PASS** | `t-ssrf-redirect.mts`: 8/8 (127.0.0.1, localhost, ::1, 169.254.169.254, a DNS name resolving to 10.x, decimal IP, file:, loopback DNS). `t-ssrf.mts`: 45/45. The new "loopback aliases are the same site" rule in `sameRegistrableDomain` only affects test fixtures, because the SSRF guard still rejects those hosts outside `APP_ENV=test`. |
+| R2-L1: bare `next start` in production | **PASS** | `t-r3-bare.sh`, 2/2. It refuses ("Refusing to serve … not started with `npm start`"), and the process exits with code 1 without ever serving. `npm start` with the same env serves (200). Bare `next start` in development still works for local use. |
+| Full `run-all.sh` on a fresh DB | **PASS** | 26 scripts, **0 FAIL lines**: 38/38, 7/7, 29/29, 45/45, 8/8, 23/23, 22/22, 1/1, 1/1, 45/45, 27/27, 6/6, 16/16, 8/8, 1/1, 20/20, 56/56, 4/4, the 2 offsite variants, 10/10, 16/16, 5/5, 2/2. |
+| `npm test` / e2e / build / tsc | **PASS** | 13 files, **178/178**. E2E **5/5** (48s). Build OK. tsc 0 errors. |
+
+**New bugs in round 3:** none found.
+
+**Notes**
+- A site whose start URL already redirects to another domain at baseline is (correctly) not adopted. That leaves a baseline of one redirected page, so such a site is effectively unmonitored until the user fixes the URL. The instant check warns about this, but I did not verify that the dashboard shows a clear warning when the site is added. This is a UX follow-up, not a blocker.
+
+### Checkpoint recommendation: **GO** for the prototype checkpoint
+Every Critical, High and Medium finding from rounds 1–3 is fixed and independently re-verified, with no open bugs above Low.
+
+These remain untested, by design:
+- Real Stripe test-mode Checkout and Portal (needs the owner's key; also enable plan switching in the Portal per DEPLOY step 5).
+- Real Resend and Slack delivery.
+- Live DNS rebinding.
+- An IPv6 host.
+- A real 30-minute job expiry on a long Studio crawl.
