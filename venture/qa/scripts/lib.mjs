@@ -169,3 +169,15 @@ export async function submitForm(path, cookie, pick, fields = {}, boundOverride 
   clearTimeout(timer);
   return { status: r.status, location: r.headers.get('location'), text, form };
 }
+
+/**
+ * Round 4: lifecycle emails (welcome, first check, trial, payment) now exist, so "any non-sign-in
+ * email" is no longer a digest. A digest subject is exactly `[Critical] <site>: <counts>` or
+ * `<site>: <counts>` (src/lib/alerts/digest.ts buildDigest). Returns only those rows.
+ */
+export async function digestsFor(email, siteName) {
+  const esc = siteName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`^(\\[Critical\\] )?${esc}: (\\d+ critical|\\d+ warnings?|changes detected)`);
+  const rows = await q(`select subject, text, created_at from dev_emails where "to"=$1 order by created_at`, [email.toLowerCase()]);
+  return rows.filter((r) => re.test(r.subject));
+}

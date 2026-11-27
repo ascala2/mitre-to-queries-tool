@@ -1,12 +1,13 @@
 // Area 7 + 8: diff rules end-to-end through the worker, digests, noise controls, deploy webhook.
-import { login, get, parseForms, callAction, submitForm, q, FIX, BASE, fixture, fixtureReset, check, summary, waitCrawl, sleep } from './lib.mjs';
+import { login, get, parseForms, callAction, submitForm, q, FIX, BASE, fixture, fixtureReset, check, summary, waitCrawl, sleep, digestsFor } from './lib.mjs';
 
 const stamp = Date.now();
 const U = `diff-${stamp}@example.com`;
 const c = await login(U);
 const [ws] = await q(`select w.* from workspaces w join users u on u.id=w.owner_id where u.email=$1`, [U]);
 
-const digests = async () => q(`select subject, text, created_at from dev_emails where "to"=$1 and subject not like '%sign-in%' order by created_at`, [U]);
+// Round 4: only real digests (subject format from buildDigest); lifecycle emails are excluded.
+const digests = async () => digestsFor(U, 'diff-site');
 const openIssues = async (sid) => q(`select rule, severity, url, status from issues where site_id=$1 and status<>'resolved' order by severity, rule, url`, [sid]);
 const newIssuesOf = async (crawlId) => q(`select rule, severity, url from issues where first_crawl_id=$1 order by severity, rule, url`, [crawlId]);
 const fmt = (rows) => rows.map((r) => `${r.severity}:${r.rule}${r.url ? '@' + new URL(r.url).pathname : ''}`).join(' ');

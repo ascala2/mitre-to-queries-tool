@@ -2,7 +2,7 @@
 // domain. Expect one CRITICAL site_redirects_offsite, one digest, dedup on the next crawl, no pages
 // stored for the other domain, and auto-resolve when the redirect is removed.
 // Needs: fixture on :4501, hosts entry redirector.qa-ssrf.test, worker SSRF_TEST_ALLOW_HOSTS incl. that host.
-import { login, submitForm, q, BASE, check, summary, waitCrawl } from './lib.mjs';
+import { login, submitForm, q, BASE, check, summary, waitCrawl, digestsFor } from './lib.mjs';
 
 const FIX = 'http://127.0.0.1:4501';
 const st = (p) => fetch(FIX + '/__state', { method: 'POST', body: JSON.stringify(p) });
@@ -14,7 +14,8 @@ const sid = add.location.match(/sites\/([0-9a-f-]{36})/)[1];
 let n = 0;
 await waitCrawl(sid, n++);
 const [{ deploy_token: tok }] = await q(`select deploy_token from sites where id=$1`, [sid]);
-const digests = async () => (await q(`select subject, text from dev_emails where "to"=$1 and subject not like '%sign-in%' order by created_at`, [U]));
+// Round 4: only real digests (subject format from buildDigest); lifecycle emails are excluded.
+const digests = async () => digestsFor(U, 'r3-site');
 const deploy = async () => {
   const r = await fetch(`${BASE}/api/hooks/deploy/${sid}/${tok}`, { method: 'POST' });
   if (r.status !== 202) throw new Error('deploy ' + r.status + ' ' + (await r.text()));

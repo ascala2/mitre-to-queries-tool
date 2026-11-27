@@ -228,3 +228,84 @@ These remain untested, by design:
 - Live DNS rebinding.
 - An IPv6 host.
 - A real 30-minute job expiry on a long Studio crawl.
+
+---
+
+## Round 4: pre-launch batch (commits `8e0ad99` … `0e50634`)
+
+**Scope.** I read DECISIONS #27–31, `app/docs/DEPLOY.md`, and the diff of every new surface. `venture/qa` was untouched by engineering. I then ran:
+- `npm test`, `npm run e2e`, build and `tsc`.
+- The full `run-all.sh` on a **fresh** `indexsiren_qa_test`.
+- Six new round-4 scripts.
+- The Docker image, run as DEPLOY.md describes.
+
+**Harness change requested by the lead.** `t-diff-alerts.mjs` and `t-r3-e2e.mjs` used to count every non-sign-in email as a digest.
+- They now use `digestsFor(email, site)` in `lib.mjs`. It only matches the exact digest subject format from `buildDigest`: `^([Critical] )?<site>: (N critical|N warning(s)|changes detected)`.
+- Lifecycle subjects ("Welcome to…", "First check of <site>: …", "Your … trial …", "…payment failed") cannot match.
+- The digest assertions are unchanged and still pass: exactly 1, still 1 after a repeat, 2nd digest sent, and 1 for the off-domain move.
+
+**Run notes.**
+- My `t-r4-offsite.mjs` had a jsonb literal bug that stopped `run-all.sh` (it uses `set -e`). I fixed it and ran the remaining round-4 steps against the same instances and DB.
+- My job-redelivery check first used the wrong queue name. After fixing it to `lifecycle-email`, 3 injected jobs were processed and still produced exactly 1 welcome email.
+
+| Area | Result | Evidence |
+|---|---|---|
+| Suites | **PASS** | `npm test`: 15 files, **196/196**. E2E **7/7** (adds guides/opt-in and own-SEO tests). Build OK. tsc 0 errors. |
+| Full regression (`run-all.sh`, rounds 1–3) on a fresh DB | **PASS** | Every earlier script passes: 38/38, 7/7, 29/29, 45/45, 8/8, 23/23, 22/22, bomb, drip, 45/45 diff (with the stricter digest filter), 27/27, 6/6, 16/16, 8/8, 1/1, 20/20, landing 54/54, 4/4, offsite ×2, H4/H1 10/10, r3 16/16, r3 e2e 5/5, bare 2/2. |
+| Off-domain banner + "Add X instead" | **PASS** | `t-r4-offsite.mjs`, 13/13:<br>- The banner and dashboard badge name the destination host.<br>- IDOR: user B gets 404 and A's site is untouched.<br>- On Free (1/1) the slot is reused; name, alert threshold and ignore patterns are kept, and a baseline is queued.<br>- Replaying the action on the deleted site gets 404 and creates nothing.<br>- On Freelancer at 5/5 the replace succeeds and the total stays 5.<br>- A concurrent double-submit creates only 1 destination site.<br>- **SSRF on X:** redirect targets 169.254.169.254, a name resolving to 10.x, `[::1]` and `localhost.` produce no banner and no site; the hop is blocked by the guard and the old site is kept. |
+| Lifecycle emails | **PASS** | `t-r4-lifecycle.mts` 15/15 and `t-r4-http.mjs`:<br>- **Welcome:** arrives via the worker exactly once. A second sign-in, 6 concurrent sends and 3 redelivered pg-boss jobs all still give 1.<br>- **First check:** once per workspace; a second site's baseline doesn't send another.<br>- **Day 11:** exactly 1 email across repeated and concurrent ticks; none on day 5; **none for a workspace that upgraded before day 11** (even with `trial_ends_at` left set); none when opted out.<br>- **Day 14:** exactly 1; none for paying workspaces. A trial that runs out gets 1 reminder plus 1 ended email.<br>- **Payment failed:** once per day; still sent when opted out (it's transactional).<br>- **Send failure:** the idempotency key is released and the retry sends once. |
+| Signed preferences + one-click unsubscribe | **PASS** | Tampered token, another user's token with my id, my token with another id, or a missing token → 404 (page) or 400 (POST), and the other user is never affected.<br>- The page is noindex and shows only this user.<br>- RFC 8058 one-click POST returns 200 and replaying it is harmless; GET returns 405 (scanner-safe).<br>- After unsubscribing, the first-check email is not sent, but sign-in links still are.<br>- Headers captured on the real Resend transport: `List-Unsubscribe: <…/api/email/unsubscribe?u=<id>&t=<hmac>>` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`.<br>- Replaying the signed preferences link is allowed by design (it's a standing, non-expiring credential). |
+| `/deploy-mistakes` double opt-in | **PARTIAL** | 23 of 24 checks pass:<br>- Stored as pending, with exactly one confirmation email.<br>- The GET confirm page does not confirm (scanner-safe); the POST confirms; the token is single-use; garbage is rejected.<br>- An unconfirmed address gets nothing more.<br>- The per-email cap (3/day) and per-IP cap (6th blocked) hold, even with spoofed XFF under the harness proxy model.<br>- HTML in the email is rejected, `back=` cannot redirect off-site, and `subscribeError` is escaped.<br>- The subscriber unsubscribe is signed and can't be used on another subscriber.<br>- **Fails: enumeration (R4-L1).** |
+| Guides draft gating (production image) | **PASS** | All 6 draft `/guides/<slug>` return **404**. `/guides` and `/deploy-mistakes` (draft) are `noindex, follow` and list no drafts. Drafts are not in the sitemap. `/blog/:slug` returns 308 to `/guides/:slug`. In dev, drafts render with noindex. The 8-page link sweep in production found no links to drafts. |
+| Own SEO (production image, built with `--build-arg APP_URL`) | **PASS** | `t-r4-seo.mjs`, 28/28:<br>- The sitemap is valid, and each URL returns 200, is indexable and has a self-referencing canonical on the sitemap host.<br>- robots.txt has the sitemap line and the `/app`, `/api` disallows.<br>- og:title, og:description and og:image are present, and `/og` returns a real PNG at an absolute URL.<br>- JSON-LD (SoftwareApplication, FAQPage) parses, has `@context`, and contains no ratings or reviews.<br>- `/check` keeps only `utm_*` parameters. |
+| `npm run status` | **PASS** | `t-r4-status.mjs`, 10/10. Paying 7=7, MRR $199.67 = SQL (past_due excluded, annual ÷12), past due 3, trials 15=15, free 8=8, signups and instant checks match events, confirmed subscribers 1=1, spend total matches `spend.json`, and `--stdout` writes nothing. Sample in `qa/screenshots/status-sample.md`. |
+| Docker image per DEPLOY.md | **PASS** | Runs as **uid 1000 (node)**. Web and worker both **refuse to start without `RESEND_API_KEY`** (exit 1). The release `migrate` command prints `[migrate] done`. The web container serves `{"ok":true,"db":true}` and the Docker HEALTHCHECK reports `healthy`; with the DB down, `/api/health` returns **503**. `/api/dev/*`, `/dev/emails` and the mock checkout return 404. `docker history` shows no secrets, because the `npm_ca` build secret is a mount. `docker compose -f docker-compose.prod.yml config` renders correctly (APP_URL build arg, `TRUSTED_PROXY_HOPS=2`, migrate → web/worker ordering). |
+| Mobile 375px + broken links on the new pages | **PASS** | `pw-r4-ux.mjs`, 21/21. No sideways scroll on `/guides`, every guide, `/deploy-mistakes` (and its success and error states), the confirm, done, invalid and unsubscribe pages, `/email/preferences`, or the site page and dashboard with the off-domain banner. The checklist form is labelled. The link sweep found 0 broken links (28 pages in test, 8 in production). |
+
+### Bugs found in round 4
+
+**R4-M1 (Medium, compliance): production starts and sends real email with a placeholder postal address.**
+- `src/lib/mail/lifecycle.ts:14` falls back to `[Postal address: set MAIL_POSTAL_ADDRESS before sending real email]`, and `assertProductionConfig` doesn't require the variable. I confirmed this inside the production container.
+- DEPLOY.md calls the variable "Required by anti-spam law".
+- Every lifecycle email and every subscribe confirmation would ship that text, which falls short of CAN-SPAM.
+- **Fix:** add it to `assertProductionConfig`, or have the owner set it before any real send.
+
+**R4-L1 (Low): subscriber enumeration.**
+- `POST /api/subscribe` redirects with `subscribed=already` for a confirmed address and `subscribed=check-email` for any other (`services/subscribers.ts`, `requestSubscription` returns `'already'`).
+- Anyone can test whether an address is on the list.
+- **Fix:** return the same response for both. Optionally send an "already subscribed" note instead.
+
+**R4-L2 (Low): content injection on `/deploy-mistakes`.**
+- `?subscribeError=<any text>` is rendered (escaped) as a red error box on the brand's own page.
+- It isn't XSS, but it lets someone craft a phishing-style message on the site.
+- **Fix:** map error codes to fixed messages.
+
+**R4-L3 (Low, UX): "Add X instead" silently changes the deploy-hook URL and the client report link, and drops the old check history.**
+- The banner only says "keeps its name and alert settings". CI calling the old hook starts getting 404.
+- **Fix:** say so in the banner, or carry the tokens over.
+
+**R4-L4 (Low): the transactional "payment failed" email carries `List-Unsubscribe` one-click headers that don't stop it.**
+- Mailbox providers show an unsubscribe button that does nothing for this email.
+- **Fix:** omit the headers for transactional kinds.
+
+**R4-L5 (Low, doc/ops): build-time vs runtime `APP_URL`.**
+- Static pages bake their canonical URLs at build time, while the sitemap and robots use the runtime value.
+- DEPLOY.md's "Local image check" builds without `--build-arg APP_URL`, so that container advertises `https://indexsiren.com` canonicals beside a `localhost` sitemap.
+- Compose and Railway pass the build arg, so production is fine when the docs are followed.
+
+**Informational**
+- The status scoreboard counts `past_due` workspaces as paying customers toward the "≥5 paying" target.
+- A site whose redirect is blocked by the SSRF guard shows no banner, so it quietly monitors only its start URL.
+- `/deploy-mistakes` collects emails in production while its content is still a draft (noindex). That's a product call.
+
+### Untested in round 4
+- Real Resend delivery (DKIM, SPF, DMARC, Gmail one-click behaviour).
+- Railway itself: whether its edge appends `X-Forwarded-For` the way `TRUSTED_PROXY_HOPS=2` assumes, `preDeployCommand`, and the healthcheck.
+- A full `docker compose up` with Caddy and ACME.
+- Real Stripe test mode.
+
+### Recommendation: **GO** for launch readiness, with one condition
+Set `MAIL_POSTAL_ADDRESS`, ideally enforced at boot (R4-M1), before any real email is sent. No Critical or High issues are open.
+
+### Round 4 scripts
+`t-r4-lifecycle.mts`, `t-r4-http.mjs`, `t-r4-offsite.mjs`, `t-r4-status.mjs`, `t-r4-seo.mjs` and `pw-r4-ux.mjs`, all appended to `run-all.sh`, plus the `digestsFor` helper in `lib.mjs`.

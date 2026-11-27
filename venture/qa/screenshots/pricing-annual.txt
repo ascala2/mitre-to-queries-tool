@@ -101,6 +101,8 @@ IndexSiren
 A smoke detector for your SEO, built for freelancers and small agencies who look after client sites.
 
 Pricing
+Guides
+Deploy checklist
 IndexSirenBot
 Privacy (draft)
 Terms (draft)

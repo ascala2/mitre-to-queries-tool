@@ -57,3 +57,11 @@ QA_LOGS="$LOGS" bash "$QA/scripts/t-r2-h4-h1.sh"   # H4 with default TRUSTED_PRO
 APP_ENV=test npx tsx "$QA/scripts/t-r3-redirects.mts"   # edge cases with a simulated web (apex/www, http->https, eTLDs, cross-domain)
 node "$QA/scripts/t-r3-e2e.mjs"                          # cross-domain move end-to-end through the worker (one digest, dedup, resolve)
 QA_LOGS="$LOGS" bash "$QA/scripts/t-r3-bare.sh"          # bare next start refuses in production
+# ---- Round 4 additions (lifecycle email, subscribe, off-domain replace, status, SEO, UX)
+npx tsx "$QA/scripts/t-r4-lifecycle.mts"
+node "$QA/scripts/t-r4-http.mjs"
+node "$QA/scripts/t-r4-offsite.mjs"
+node "$QA/scripts/t-r4-status.mjs"
+# Production checks run against the Docker image (docs/DEPLOY.md "Local image check") on :3900 when it is up:
+if curl -s -o /dev/null localhost:3900/api/health; then node "$QA/scripts/t-r4-seo.mjs" http://localhost:3900 http://localhost:3300; fi
+node "$QA/scripts/pw-r4-ux.mjs" http://localhost:3200 http://localhost:3900
