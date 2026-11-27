@@ -8,3 +8,9 @@ Format: date · decision · why · reversible?
 | 2 | 2026-11-27 | Exclude security tooling (incl. the repo's namesake "MITRE ATT&CK → detection queries" idea), email-auth/DMARC, SSL/domain-security monitoring. | Owner's day job is cloud security; hard exclusion. | — |
 | 3 | 2026-11-27 | Exclude sports-betting products (existing repo code). | Gambling = regulatory/legal risk; fails "low legal risk" criterion. | — |
 | 4 | 2026-11-27 | Budget caps in the brief are unfilled placeholders (`$[X]`). Assume **$0 spend authorized** until owner sets numbers; plan around free tiers. | Rule: never exceed caps; unknown cap ⇒ zero. | Yes, owner sets caps |
+| 5 | 2026-11-27 | Pick **SEO regression monitor (SiteDrift)**; fold Webflow/Framer care-monitoring in as v1.1. | Top score 31/35; proven willingness to pay (Little Warden, ContentKing upmarket move); deterministic product, low support, no platform-approval dependency. | Yes until build |
+| 6 | 2026-11-27 | Rejected Reddit monitoring despite demand. | Reddit commercial API licence required; GummySearch shut down over it. | — |
+| 7 | 2026-11-27 | v1 crawler HTML-only (no headless browser). | Keeps server cost ~$5–10/mo and crawl fast; JS sites flagged. | Yes |
+| 8 | 2026-11-27 | Avoid Vercel Hobby for hosting. | Hobby plan is non-commercial. | Yes |
+| 9 | 2026-11-27 | "SiteDrift" is a placeholder name; domain/trademark not yet checked. | Naming is reversible; check before any domain purchase. | Yes |
+| 10 | 2026-11-27 | Checkpoint default: proceed with pick if no owner reply by 2026-11-28 ~05:00 UTC. Phase 1 research + engineering scaffolding start meanwhile (reversible, $0). | Rule 7: keep working while blocked. | Yes |
