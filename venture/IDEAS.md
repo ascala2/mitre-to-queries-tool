@@ -32,7 +32,7 @@ Evidence comes from two research sub-agents (sources in `research/phase0-notes.m
 - **Customer:** freelance SEOs, small web/SEO agencies (2–20 people) and Webflow/Framer/WordPress studios maintaining 5–50 client sites; secondarily indie SaaS teams that deploy often.
 - **Problem:** deploys, CMS edits and plugin updates silently break SEO (accidental `noindex`, robots.txt `Disallow: /`, canonicals pointing to staging, 404'd money pages, deleted titles/meta, missing sitemap). Found days later via traffic drop or Search Console. Enterprise monitors (ContentKing/Conductor, Lumar) are sales-led; Little Warden checks single URLs, not the whole site.
 - **v1 scope:** add site → crawl up to N pages → baseline snapshot → scheduled re-crawl + on-demand "deploy webhook" crawl → diff → severity-ranked alerts (email + Slack) → per-client weekly report page.
-- **Pricing:** Free (1 site/100 pages, weekly) · Freelancer $19/mo (5 sites, 500 pp, daily) · Agency $49/mo (25 sites, 2,000 pp, deploy webhooks, white-label reports) · Studio $99/mo (75 sites).
+- **Pricing:** see BRIEF.md (canonical). Free · $19 · $49 · $99/mo; deploy webhooks on all tiers.
 - **Acquisition:** free "Did my last deploy break SEO?" instant check (lead magnet, no signup) → r/TechSEO, r/SEO, r/webflow, r/framer, Webflow Forum, Indie Hackers, SEO X/Twitter, Webflow Experts directory outreach (with approval).
 - **Why it makes money:** agencies already pay Little Warden £25–150/mo and ContentKing-class tools far more; one avoided incident pays for a year; it's sold to businesses that bill clients for "care plans," so it's a resellable line item. Deterministic product (crawler + diff), not an AI wrapper; AI only used to write plain-English alert summaries.
 

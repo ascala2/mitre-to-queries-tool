@@ -3,7 +3,7 @@
 | Phase | Milestone | Owner (sub-agent) | Exit criteria | Status |
 |---|---|---|---|---|
 | 0 | Idea chosen, BRIEF | Lead + Research | Owner checkpoint (or 24h default) | ⏳ awaiting checkpoint |
-| 1 | Deep research | Research | Competitor teardown (Little Warden, Seoxpert, PageCrawl, Seobility), objections list, 20+ named channels, pricing validation; plan updated | — |
+| 1 | Deep research | Research | Competitor teardown (Little Warden, Seoxpert, PageCrawl, Seobility), objections list, 20+ named channels, pricing validation; plan updated | ✅ done (research/phase1-research.md) |
 | 2a | Crawler + diff engine | Engineering | Unit tests on fixture sites; detects all Critical rules | — |
 | 2b | App: auth, sites, alerts, reports | Engineering | E2E happy path green | — |
 | 2c | Stripe test-mode billing + limits | Engineering | Checkout/upgrade/cancel/webhook E2E green | — |

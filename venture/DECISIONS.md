@@ -14,3 +14,5 @@ Format: date · decision · why · reversible?
 | 8 | 2026-11-27 | Avoid Vercel Hobby for hosting. | Hobby plan is non-commercial. | Yes |
 | 9 | 2026-11-27 | "SiteDrift" is a placeholder name; domain/trademark not yet checked. | Naming is reversible; check before any domain purchase. | Yes |
 | 10 | 2026-11-27 | Checkpoint default: proceed with pick if no owner reply by 2026-11-28 ~05:00 UTC. Phase 1 research + engineering scaffolding start meanwhile (reversible, $0). | Rule 7: keep working while blocked. | Yes |
+| 11 | 2026-11-27 | Pricing tweaks from Phase 1: deploy webhook on every tier (Free: 1/day); branded client reports on $19 (viral loop), unbranded on $49; annual billing (2 mo free) at launch. BRIEF.md is the canonical pricing source. | Seoxpert & Maptrics give deploy crawls free; reports double as distribution; research shows $19/$49 well below rivals (Little Warden £59.99/650 URLs, Seobility €209.90/20 sites). | Yes |
+| 12 | 2026-11-27 | Lead positioning/channels with Webflow/Framer/headless rather than WordPress. | WordPress plugins adding free noindex alerts; Ahrefs AWT covers basic scheduled crawls; non-WP stacks underserved. | Yes |
