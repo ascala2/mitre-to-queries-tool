@@ -62,6 +62,12 @@ If there's no reply by the default time, the default shown applies. Defaults nev
 **16. Submit to free newsletter "tool" forms, Day 12. No paid slots.**
 - Rec: YES. Default: held.
 
+**23. Publish the lead-magnet checklist and 5 SEO guides on our own site at launch (marketing/content/)**
+- Files: `deploy-mistakes.md` (the `/deploy-mistakes` page; supersedes the checklist part of item 6), `webflow-staging-site-indexed.md`, `framer-site-not-indexed.md`, `nextjs-noindex-in-production.md`, `vercel-preview-deployments-indexed.md`, `seo-regression-tests-ci.md`.
+- Our own domain only. No cross-posting, no outreach, no paid promotion under this item.
+- Before publishing: re-check the items marked UNVERIFIED in each file's source comment (mainly Webflow/Framer UI labels and two Vercel details), make sure the CTA claims match the shipped `/check`, and have engineering run the CI script once against a real deploy.
+- Rec: **YES**. Default: **held** (drafts stay unpublished).
+
 ### D. Outreach
 **17. Hand-build a list of up to 50 agencies from the Webflow/Framer directories**
 - Done manually, no scraping, generic business emails only. Method in drafts/f.
