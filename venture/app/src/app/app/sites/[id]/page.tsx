@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { and, desc, eq, ne } from 'drizzle-orm';
 import { requireUser } from '@/lib/auth';
-import { getSiteForWorkspace } from '@/lib/services/sites';
+import { getSiteForWorkspace, siteOffsiteTarget } from '@/lib/services/sites';
 import { crawlHistory } from '@/lib/services/crawls';
 import { limitsFor } from '@/lib/services/workspace';
 import { db, schema } from '@/lib/db';
@@ -11,7 +11,7 @@ import { groupIssues, RULE_COPY } from '@/lib/diff/summarize';
 import type { Rule } from '@/lib/diff/engine';
 import { SeverityBadge, StatusBadge, fmtDate, timeAgo, Flash } from '@/components/ui';
 import { AutoRefresh } from '@/components/AutoRefresh';
-import { acceptBaselineAction, crawlNowAction, ignoreUrlAction, snoozeAction, unsnoozeAction, deleteSiteAction, rotateDeployTokenAction, rotateReportTokenAction } from '../../actions';
+import { acceptBaselineAction, crawlNowAction, ignoreUrlAction, snoozeAction, unsnoozeAction, deleteSiteAction, rotateDeployTokenAction, rotateReportTokenAction, addRedirectTargetAction } from '../../actions';
 import { SettingsForm } from './SettingsForm';
 import { DeploySnippets } from './DeploySnippets';
 
@@ -56,6 +56,8 @@ export default async function SitePage({ params, searchParams }: { params: Promi
   const deployUrl = `${appUrl()}/api/hooks/deploy/${site.id}/${site.deployToken}`;
   const reportUrl = `${appUrl()}/r/${site.reportToken}`;
   const byId = new Map(open.map((i) => [i.id, i]));
+  const offsite = await siteOffsiteTarget(site);
+  const offsiteHost = offsite ? new URL(offsite).host : null;
 
   return (
     <div className="min-w-0 space-y-8 overflow-x-clip">
@@ -93,6 +95,21 @@ export default async function SitePage({ params, searchParams }: { params: Promi
         </div>
       </div>
 
+      {offsite ? (
+        <div className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" data-testid="offsite-banner" role="status">
+          <p className="font-medium">This site redirects to {offsiteHost}. We’re monitoring the redirect only.</p>
+          <p className="mt-1">
+            {site.url} sends visitors to a different domain, so we can’t check its pages from here. To monitor the pages people actually
+            land on, add {offsiteHost} as its own site.
+          </p>
+          <form action={addRedirectTargetAction.bind(null, site.id)} className="mt-3">
+            <button className="btn btn-primary btn-sm" data-testid="add-redirect-target">
+              Add {offsiteHost} instead
+            </button>
+            <span className="ml-3 text-xs text-amber-800">Replaces this site and keeps its name and alert settings.</span>
+          </form>
+        </div>
+      ) : null}
       {sp.added ? <Flash kind="success">Site added. We’re taking the baseline now; this page updates when it’s done.</Flash> : null}
       {crawling ? (
         <Flash>

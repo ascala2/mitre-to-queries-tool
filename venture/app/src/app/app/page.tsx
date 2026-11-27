@@ -82,6 +82,11 @@ export default async function Dashboard() {
                     ) : (
                       <StatusBadge status={s.status} />
                     )}
+                    {s.offsiteTarget ? (
+                      <span className="mt-1 block text-xs font-medium text-amber-800" data-testid="offsite-badge">
+                        Redirects to {new URL(s.offsiteTarget).host}
+                      </span>
+                    ) : null}
                   </td>
                   <td className={`px-4 py-3 ${s.issueCounts.critical ? 'font-semibold text-red-700' : 'text-slate-500'}`}>{s.issueCounts.critical ?? 0}</td>
                   <td className={`px-4 py-3 ${s.issueCounts.warning ? 'font-semibold text-amber-700' : 'text-slate-500'}`}>{s.issueCounts.warning ?? 0}</td>

@@ -1,7 +1,7 @@
 import { and, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { assertPublicUrl, SsrfError } from '../crawler/ssrf';
-import { normalizeUrl } from '../crawler/url';
+import { normalizeUrl, offsiteRedirectTarget } from '../crawler/url';
 import { randomToken } from '../crypto';
 import { canAddSite, canUseSlack } from '../plans';
 import { limitsFor, type Workspace } from './workspace';
@@ -99,10 +99,19 @@ export async function listSites(workspaceId: string) {
     .from(schema.crawls)
     .where(and(inArray(schema.crawls.siteId, list.map((s) => s.id)), inArray(schema.crawls.status, ['queued', 'running'])));
   const runningSet = new Set(running.map((r) => r.siteId));
+  const baselineIds = list.map((s) => s.baselineCrawlId).filter((x): x is string => !!x);
+  const baselines = baselineIds.length
+    ? await d
+        .select({ id: schema.crawls.id, startFinalUrl: schema.crawls.startFinalUrl, effectiveUrl: schema.crawls.effectiveUrl })
+        .from(schema.crawls)
+        .where(inArray(schema.crawls.id, baselineIds))
+    : [];
+  const baseById = new Map(baselines.map((b) => [b.id, b]));
   return list.map((s) => {
     const c = { critical: 0, warning: 0, info: 0 } as Record<string, number>;
     for (const r of counts) if (r.siteId === s.id) c[r.severity] = Number(r.n);
-    return { ...s, issueCounts: c, crawling: runningSet.has(s.id) };
+    const offsiteTarget = offsiteRedirectTarget(s.host, s.baselineCrawlId ? baseById.get(s.baselineCrawlId) : null);
+    return { ...s, issueCounts: c, crawling: runningSet.has(s.id), offsiteTarget };
   });
 }
 
@@ -195,4 +204,32 @@ export async function refreshSiteStatus(siteId: string) {
     .set({ status: sql`case when ${schema.sites.lastCrawlAt} is null then 'pending' else ${status} end` })
     .where(eq(schema.sites.id, siteId));
   return status;
+}
+
+/** The off-domain destination the site's baseline start URL redirected to, if any. */
+export async function siteOffsiteTarget(site: Site): Promise<string | null> {
+  if (!site.baselineCrawlId) return null;
+  const [c] = await db()
+    .select({ startFinalUrl: schema.crawls.startFinalUrl, effectiveUrl: schema.crawls.effectiveUrl })
+    .from(schema.crawls)
+    .where(eq(schema.crawls.id, site.baselineCrawlId));
+  return offsiteRedirectTarget(site.host, c);
+}
+
+/**
+ * Replace a site whose start URL redirects off-domain with a new site for the destination.
+ * Validates the destination first (SSRF guard), then deletes the old site (freeing its plan
+ * slot) and creates the new one with the same name and alert settings.
+ */
+export async function replaceWithRedirectTarget(ws: Workspace, site: Site, userId?: string): Promise<Site> {
+  const target = await siteOffsiteTarget(site);
+  if (!target) throw new UserError('This site no longer redirects to another domain.');
+  await validateSiteUrl(target);
+  await deleteSite(site);
+  const created = await createSite(ws, { url: target, name: site.name }, userId);
+  await db()
+    .update(schema.sites)
+    .set({ slackWebhookUrl: site.slackWebhookUrl, alertEmail: site.alertEmail, alertMinSeverity: site.alertMinSeverity, ignorePatterns: site.ignorePatterns })
+    .where(eq(schema.sites.id, created.id));
+  return created;
 }

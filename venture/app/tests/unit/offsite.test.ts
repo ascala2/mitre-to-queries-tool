@@ -122,3 +122,14 @@ describe('R2-L1: bare next start refused in production', () => {
     expect(() => assertSupportedServer()).not.toThrow();
   });
 });
+
+describe('off-domain at add', () => {
+  it('offsiteRedirectTarget', async () => {
+    const { offsiteRedirectTarget } = await import('@/lib/crawler/url');
+    expect(offsiteRedirectTarget('acme.example', { startFinalUrl: 'https://new-brand.example/home', effectiveUrl: null })).toBe('https://new-brand.example/');
+    expect(offsiteRedirectTarget('acme.example', { startFinalUrl: 'https://www.acme.example/', effectiveUrl: null })).toBeNull();
+    expect(offsiteRedirectTarget('acme.example', { startFinalUrl: 'https://www.acme.example/', effectiveUrl: 'https://www.acme.example/' })).toBeNull();
+    expect(offsiteRedirectTarget('acme.example', null)).toBeNull();
+    expect(offsiteRedirectTarget('acme.example', { startFinalUrl: null, effectiveUrl: null })).toBeNull();
+  });
+});

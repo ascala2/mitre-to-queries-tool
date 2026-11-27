@@ -256,5 +256,27 @@ test('signup, add site, baseline, bad deploy, alerts, report, billing', async ({
 
   const active = await db.query("select count(*)::int as n from events where name = 'subscription_active' and workspace_id = $1", [workspaceId]);
   expect(active.rows[0].n).toBe(1);
+
+  // --- site whose start URL already redirects to another domain at baseline
+  const ins = await db.query(
+    "insert into sites (workspace_id, name, url, host, deploy_token, report_token, status, last_crawl_at) values ($1, 'Old Brand', 'https://old-brand.example/', 'old-brand.example', $2, $3, 'ok', now()) returning id",
+    [workspaceId, 'd'.repeat(24), 'r'.repeat(24) + Date.now()],
+  );
+  const oldId = ins.rows[0].id as string;
+  const cr = await db.query(
+    "insert into crawls (site_id, trigger, status, page_count, start_final_url, finished_at) values ($1, 'initial', 'done', 1, $2, now()) returning id",
+    [oldId, `http://localhost:${testEnv.FIXTURE_PORT}/`],
+  );
+  await db.query('update sites set baseline_crawl_id = $1 where id = $2', [cr.rows[0].id, oldId]);
+  await page.goto('/app');
+  await expect(page.getByTestId('offsite-badge')).toContainText(`Redirects to localhost:${testEnv.FIXTURE_PORT}`);
+  await page.goto(`/app/sites/${oldId}`);
+  await expect(page.getByTestId('offsite-banner')).toContainText('We’re monitoring the redirect only');
+  await page.getByTestId('add-redirect-target').click();
+  await page.waitForURL(/\/app\/sites\/[0-9a-f-]{36}\?added=1/);
+  expect(page.url()).not.toContain(oldId);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Old Brand');
+  const gone = await db.query('select count(*)::int as n from sites where id = $1', [oldId]);
+  expect(gone.rows[0].n).toBe(0);
   await db.end();
 });

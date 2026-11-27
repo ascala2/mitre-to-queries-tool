@@ -125,3 +125,19 @@ export function sameRegistrableDomain(a: string, b: string): boolean {
   const da = registrableDomain(ha);
   return !!da && da === registrableDomain(hb);
 }
+
+/**
+ * If a crawl's start URL ended up on a different registrable domain (and was therefore not
+ * adopted), return that destination's root URL; otherwise null.
+ */
+export function offsiteRedirectTarget(siteHost: string, crawl: { startFinalUrl: string | null; effectiveUrl: string | null } | null | undefined): string | null {
+  if (!crawl?.startFinalUrl || crawl.effectiveUrl) return null;
+  let u: URL;
+  try {
+    u = new URL(crawl.startFinalUrl);
+  } catch {
+    return null;
+  }
+  if (sameRegistrableDomain(siteHost, u.host)) return null;
+  return `${u.protocol}//${u.host}/`;
+}

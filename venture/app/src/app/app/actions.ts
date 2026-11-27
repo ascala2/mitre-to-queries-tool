@@ -11,6 +11,7 @@ import {
   unsnoozeIssue,
   updateSiteSettings,
   UserError,
+  replaceWithRedirectTarget,
 } from '@/lib/services/sites';
 import { requestCrawl } from '@/lib/services/crawls';
 import { limitsFor } from '@/lib/services/workspace';
@@ -158,4 +159,17 @@ export async function portalAction() {
   if (!user.workspace.stripeCustomerId) redirect('/app/billing');
   const { url } = await getBilling().createPortal(user.workspace.stripeCustomerId);
   redirect(url);
+}
+
+/** "Add X instead": replace a site that redirects to another domain with the destination. */
+export async function addRedirectTargetAction(siteId: string): Promise<void> {
+  const { user, site } = await siteOrThrow(siteId);
+  let created: { id: string };
+  try {
+    created = await replaceWithRedirectTarget(user.workspace, site, user.id);
+  } catch (e) {
+    if (e instanceof UserError) redirect(`/app/sites/${site.id}?settingsError=${encodeURIComponent(e.message.slice(0, 300))}`);
+    throw e;
+  }
+  redirect(`/app/sites/${created.id}?added=1`);
 }
