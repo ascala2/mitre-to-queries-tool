@@ -10,6 +10,7 @@ import { runCrawl } from '../lib/services/crawls';
 import { runInstantCheck } from '../lib/services/instant';
 import { expireTrials, scheduleDueCrawls } from '../lib/services/scheduler';
 import { BRAND } from '../lib/brand';
+import http from 'node:http';
 
 async function main() {
   const boss = new PgBoss({ connectionString: databaseUrl(), max: 6 });
@@ -41,6 +42,9 @@ async function main() {
   await boss.schedule(QUEUES.tick, '*/15 * * * *');
 
   console.log(`[worker] ${BRAND.name} worker running`);
+  // Optional liveness endpoint (used by E2E to know the worker is up).
+  const hp = Number(process.env.WORKER_HEALTH_PORT ?? 0);
+  if (hp) http.createServer((_q, r) => r.end('ok')).listen(hp, '127.0.0.1');
   const stop = async () => {
     console.log('[worker] stopping');
     await boss.stop({ graceful: true, timeout: 20_000 });

@@ -1,0 +1,216 @@
+import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
+import Stripe from 'stripe';
+import pg from 'pg';
+import path from 'node:path';
+import fs from 'node:fs';
+import { testEnv } from '../../playwright.config';
+import { BAD_DEPLOY } from '../fixtures/site';
+
+const FIXTURE = `http://127.0.0.1:${testEnv.FIXTURE_PORT}`;
+const SHOTS = path.resolve(import.meta.dirname, '../../../screenshots');
+const EMAIL = `owner+${Date.now()}@agency.example`;
+
+test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
+test.describe.configure({ mode: 'serial' });
+
+fs.mkdirSync(SHOTS, { recursive: true });
+const shot = (page: Page, name: string) => page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: true });
+
+async function setFixture(request: APIRequestContext, state: object, reset = true) {
+  const r = await request.post(`${FIXTURE}/__fixture/state`, { data: { reset, state } });
+  expect(r.ok()).toBeTruthy();
+}
+
+async function latestEmail(request: APIRequestContext, to: string, match: RegExp, timeoutMs = 30_000) {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    const r = await request.get(`/api/dev/emails?to=${encodeURIComponent(to)}`);
+    const rows = (await r.json()) as { subject: string; text: string }[];
+    const m = rows.find((e) => match.test(e.subject));
+    if (m) return m;
+    await new Promise((res) => setTimeout(res, 500));
+  }
+  throw new Error(`No email matching ${match} for ${to}`);
+}
+
+async function waitForText(page: Page, locatorText: string | RegExp, timeoutMs = 60_000) {
+  await expect(page.getByText(locatorText).first()).toBeVisible({ timeout: timeoutMs });
+}
+
+let siteUrl = '';
+
+test('landing and pricing render', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Catch the deploy that breaks your client’s SEO');
+  await expect(page.getByText('Monitored by', { exact: false })).toHaveCount(0);
+  await shot(page, 'landing');
+  await page.goto('/pricing');
+  await expect(page.locator('[data-plan="agency"]')).toContainText('$49');
+  await expect(page.locator('[data-plan="freelancer"]')).toContainText('$19');
+  await expect(page.locator('[data-plan="studio"]')).toContainText('$99');
+  await shot(page, 'pricing');
+  await page.goto('/bot');
+  await expect(page.getByText('IndexSirenBot/1.0 (+https://indexsiren.com/bot)')).toBeVisible();
+});
+
+test('free instant check finds current problems', async ({ page, request }) => {
+  await setFixture(request, { noindexPricing: true, contact404: true, canonicalAboutToStaging: true, removeTitleBlogPost: true });
+  await page.goto('/');
+  await page.getByLabel('Website URL').first().fill(FIXTURE);
+  await page.getByRole('button', { name: 'Run free check' }).first().click();
+  await page.waitForURL(/\/check\//);
+  await expect(page.getByTestId('check-result')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/declare a canonical on a different host/)).toBeVisible();
+  await expect(page.getByText(/linked internally return 4xx/)).toBeVisible();
+  await expect(page.getByText(/have no <title>/)).toBeVisible();
+  await shot(page, 'instant-check-result');
+});
+
+test('instant check refuses internal addresses (SSRF guard)', async ({ request }) => {
+  const r = await request.post('/api/instant-check', { data: { url: 'http://169.254.169.254/latest/meta-data/' } });
+  expect(r.status()).toBe(400);
+  expect((await r.json()).error).toMatch(/private|reserved/);
+});
+
+test('signup, add site, baseline, bad deploy, alerts, report, billing', async ({ page, request }) => {
+  await setFixture(request, {});
+
+  // --- sign up via magic link (DevMailer)
+  await page.goto('/login');
+  await page.getByLabel('Work email').fill(EMAIL);
+  await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
+  await expect(page.getByTestId('link-sent')).toBeVisible();
+  const mail = await latestEmail(request, EMAIL, /sign-in link/);
+  const link = mail.text.match(/https?:\/\/\S+\/auth\/verify\?\S+/)![0];
+  await page.goto(link);
+  await page.getByRole('button', { name: 'Continue to dashboard' }).click();
+  await page.waitForURL(/\/app\/sites\/new\?welcome=1/);
+  await expect(page.getByText('Your 14-day Agency trial has started')).toBeVisible();
+  await expect(page.getByTestId('plan-pill')).toContainText('Agency (trial)');
+
+  // --- SSRF guard on add-site
+  await page.getByLabel('Site URL').fill('http://10.0.0.1/');
+  await page.getByRole('button', { name: /Add site/ }).click();
+  await expect(page.getByText(/private or reserved/)).toBeVisible();
+
+  // --- add fixture site, wait for baseline
+  await page.getByLabel('Site URL').fill(FIXTURE + '/');
+  await page.getByLabel(/^Name/).fill('Acme Widgets');
+  await page.getByRole('button', { name: /Add site/ }).click();
+  await page.waitForURL(/\/app\/sites\/[0-9a-f-]{36}/);
+  siteUrl = page.url().split('?')[0];
+  await waitForText(page, 'No open issues', 90_000);
+  await expect(page.getByTestId('status-badge').first()).toHaveText('OK');
+
+  // a second client site (same fixture under another hostname) to populate the multi-client view
+  await page.goto('/app/sites/new');
+  await page.getByLabel('Site URL').fill(`http://localhost:${testEnv.FIXTURE_PORT}/`);
+  await page.getByLabel(/^Name/).fill('Northwind Bakery');
+  await page.getByRole('button', { name: /Add site/ }).click();
+  await page.waitForURL(/\/app\/sites\/[0-9a-f-]{36}/);
+  await waitForText(page, 'No open issues', 90_000);
+
+  // --- bad deploy: mutate fixture, hit deploy webhook
+  await page.goto(siteUrl);
+  const deployUrl = await page.getByTestId('deploy-url').inputValue();
+  expect(deployUrl).toContain('/api/hooks/deploy/');
+  await setFixture(request, BAD_DEPLOY);
+  const bad = await request.post(deployUrl.replace(/\/[^/]+$/, '/wrong-token'));
+  expect(bad.status()).toBe(404);
+  const hook = await request.post(deployUrl);
+  expect(hook.status()).toBe(202);
+
+  await page.goto(siteUrl);
+  await expect(page.locator('[data-rule="noindex_added"]')).toBeVisible({ timeout: 90_000 });
+  await expect(page.locator('[data-rule="canonical_host_changed"]')).toBeVisible();
+  await expect(page.locator('[data-rule="page_404"]')).toBeVisible();
+  await expect(page.locator('[data-rule="title_removed"]')).toBeVisible();
+  await expect(page.locator('[data-rule="noindex_added"]')).toContainText('CRITICAL');
+  await expect(page.locator('[data-rule="page_404"]')).toContainText('WARNING');
+  await expect(page.getByTestId('status-badge').first()).toHaveText('Critical');
+  await shot(page, 'site-issues');
+
+  // --- dashboard
+  await page.goto('/app');
+  await expect(page.getByTestId('sites-table')).toContainText('Acme Widgets');
+  await expect(page.getByText('All client sites')).toBeVisible();
+  await shot(page, 'dashboard');
+
+  // --- digest email
+  const digest = await latestEmail(request, EMAIL, /\[Critical\] Acme Widgets/);
+  expect(digest.text).toContain('CRITICAL: 1 page became noindex — Google will drop the affected pages from search results');
+  expect(digest.text).toContain('1 page now declares a canonical on a different host');
+  expect(digest.text).toContain('after a deploy');
+
+  // --- client report (trial = agency: unbranded)
+  await page.goto(siteUrl);
+  const reportUrl = (await page.getByTestId('report-url').textContent())!.trim();
+  await page.goto(reportUrl);
+  await expect(page.getByTestId('report-summary')).toContainText('potential SEO problems were detected');
+  await expect(page.getByTestId('report-branding')).toHaveCount(0);
+
+  // --- noise controls: snooze one issue
+  await page.goto(siteUrl);
+  await page.locator('[data-rule="title_removed"]').getByRole('button', { name: 'Snooze 7d' }).click();
+  await expect(page.locator('[data-rule="title_removed"]')).toHaveCount(0);
+  await expect(page.getByText('1 snoozed')).toBeVisible();
+
+  // --- billing: start checkout (mock provider)
+  await page.goto('/app/billing');
+  await page.getByTestId('checkout-freelancer-monthly').click();
+  await page.waitForURL(/\/billing\/mock-checkout/);
+  await expect(page.getByTestId('mock-checkout')).toContainText('freelancer');
+
+  // --- signed webhook fixture upgrades the plan
+  const db = new pg.Client({ connectionString: testEnv.DATABASE_URL });
+  await db.connect();
+  const { rows } = await db.query(
+    'select w.id from workspaces w join users u on u.id = w.owner_id where u.email = $1',
+    [EMAIL],
+  );
+  const workspaceId = rows[0].id as string;
+  const checkoutEvt = await db.query("select count(*)::int as n from events where name = 'checkout_started' and workspace_id = $1", [workspaceId]);
+  expect(checkoutEvt.rows[0].n).toBe(1);
+
+  const payload = JSON.stringify({
+    id: `evt_e2e_${Date.now()}`,
+    object: 'event',
+    type: 'checkout.session.completed',
+    data: {
+      object: {
+        id: 'cs_test_e2e',
+        object: 'checkout.session',
+        mode: 'subscription',
+        client_reference_id: workspaceId,
+        customer: 'cus_e2e',
+        subscription: 'sub_e2e',
+        metadata: { workspace_id: workspaceId, plan: 'freelancer', interval: 'monthly' },
+      },
+    },
+  });
+  const stripe = new Stripe('sk_test_placeholder');
+  const badSig = await request.post('/api/stripe/webhook', {
+    data: payload,
+    headers: { 'content-type': 'application/json', 'stripe-signature': 't=1,v1=deadbeef' },
+  });
+  expect(badSig.status()).toBe(400);
+  const header = stripe.webhooks.generateTestHeaderString({ payload, secret: testEnv.STRIPE_WEBHOOK_SECRET });
+  const ok = await request.post('/api/stripe/webhook', { data: payload, headers: { 'content-type': 'application/json', 'stripe-signature': header } });
+  expect(ok.status()).toBe(200);
+  expect((await ok.json()).note).toBe('upgraded to freelancer');
+  const dup = await request.post('/api/stripe/webhook', { data: payload, headers: { 'content-type': 'application/json', 'stripe-signature': header } });
+  expect((await dup.json()).note).toBe('duplicate');
+
+  await page.goto('/app/billing');
+  await expect(page.getByTestId('current-plan')).toContainText('Freelancer');
+  await expect(page.getByTestId('plan-pill')).toHaveText('Freelancer');
+
+  // Freelancer reports carry branding
+  await page.goto(reportUrl);
+  await expect(page.getByTestId('report-branding')).toContainText('Monitored by IndexSiren');
+  await shot(page, 'client-report');
+
+  const active = await db.query("select count(*)::int as n from events where name = 'subscription_active' and workspace_id = $1", [workspaceId]);
+  expect(active.rows[0].n).toBe(1);
+  await db.end();
+});

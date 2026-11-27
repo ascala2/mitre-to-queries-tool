@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { appUrl, isTest } from '../env';
 import { getMailer, esc } from '../mail/mailer';
-import { groupIssues, type IssueGroup, type IssueLike } from '../diff/summarize';
+import { groupIssues, sentence, type IssueGroup, type IssueLike } from '../diff/summarize';
 import { SEVERITY_RANK, type Severity } from '../diff/engine';
 import type { PlanLimits } from '../plans';
 import { BRAND } from '../brand';
@@ -41,8 +41,7 @@ export function buildDigest(input: DigestInput): Digest {
 
   const textLines = [`${BRAND.name} found new SEO problems on ${input.siteUrl} ${triggerText}.`, ''];
   for (const g of groups) {
-    textLines.push(`${LABEL[g.severity]}: ${g.headline}`);
-    textLines.push(`  ${g.impact}`);
+    textLines.push(`${LABEL[g.severity]}: ${sentence(g)}`);
     for (const u of g.urls.slice(0, MAX_URLS)) textLines.push(`  - ${u}`);
     if (g.urls.length > MAX_URLS) textLines.push(`  …and ${g.urls.length - MAX_URLS} more`);
     textLines.push('');

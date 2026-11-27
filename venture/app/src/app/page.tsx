@@ -258,7 +258,7 @@ function DigestPreview() {
         <div className="border-l-4 border-red-600 bg-red-50/40 px-4 py-3">
           <div className="text-xs font-semibold text-red-700">CRITICAL</div>
           <div className="font-medium">12 pages became noindex</div>
-          <div className="text-slate-600">Google will drop them from search results the next time it crawls them.</div>
+          <div className="text-slate-600">Google will drop the affected pages from search results the next time it crawls them.</div>
         </div>
         <div className="border-l-4 border-red-600 bg-red-50/40 px-4 py-3">
           <div className="text-xs font-semibold text-red-700">CRITICAL</div>

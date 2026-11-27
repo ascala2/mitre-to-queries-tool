@@ -218,7 +218,7 @@ ${o.body}
     hits: () => hits,
     listen(port = 0): Promise<number> {
       return new Promise((resolve) => {
-        server.listen(port, '127.0.0.1', () => {
+        server.listen(port, () => {
           const a = server.address();
           resolve(typeof a === 'object' && a ? a.port : port);
         });

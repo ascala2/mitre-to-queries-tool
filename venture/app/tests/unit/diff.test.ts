@@ -236,7 +236,7 @@ describe('summaries', () => {
     issues.push({ rule: 'title_removed', severity: 'warning', url: ORIGIN + '/x' });
     const groups = groupIssues(issues);
     expect(groups[0].count).toBe(12);
-    expect(sentence(groups[0])).toBe('12 pages became noindex — Google will drop them from search results the next time it crawls them.');
-    expect(groups[1].headline).toBe('1 page lost their <title>');
+    expect(sentence(groups[0])).toBe('12 pages became noindex — Google will drop the affected pages from search results the next time it crawls them.');
+    expect(groups[1].headline).toBe('1 page lost its <title>');
   });
 });
