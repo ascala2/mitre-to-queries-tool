@@ -46,3 +46,10 @@ node "$QA/scripts/t-stuck-crawl.mjs"
 node "$QA/scripts/t-metrics.mjs"
 node "$QA/scripts/pw-landing-ux.mjs"
 node "$QA/scripts/pw-nojs-settings.mjs" || true   # demonstrates the no-JS settings hang
+# ---- Round 2 additions (QA re-verification)
+node "$QA/scripts/t-r2-dupsub.mjs"                      # H3 server-side: no 2nd Checkout for paying workspaces
+node "$QA/scripts/qa-fixture.mjs" 4501 >"$LOGS/fixture4501.log" 2>&1 &
+sleep 2
+APP_ENV=test SSRF_TEST_ALLOW_HOSTS=127.0.0.1,localhost,redirector.qa-ssrf.test CRAWL_RPS=50 npx tsx "$QA/scripts/t-r2-offsite.mts"
+APP_ENV=test SSRF_TEST_ALLOW_HOSTS=127.0.0.1,localhost,redirector.qa-ssrf.test CRAWL_RPS=50 npx tsx "$QA/scripts/t-r2-offsite.mts" --apex
+QA_LOGS="$LOGS" bash "$QA/scripts/t-r2-h4-h1.sh"   # H4 with default TRUSTED_PROXY_HOPS, bare next start, H1 boot refusal (temporarily swaps app/.env)

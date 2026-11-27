@@ -18,7 +18,9 @@ const addSite = async (url, extra = {}) => {
   // ?error=<message> instead of returning state. Only a redirect to the new site counts as success.
   const loc = r.headers.get('location');
   const errMsg = loc && /[?&]error=/.test(loc) ? decodeURIComponent(new URL(loc, BASE).searchParams.get('error') ?? '') : '';
-  return { status: r.status, location: loc && !errMsg ? loc : null, text: errMsg ? `role="alert">${errMsg}<` : await r.text() };
+  // QA round 2: only a redirect to a newly created site counts as success (stricter than 'any redirect without ?error=').
+  const created = loc && !errMsg && /\/app\/sites\/[0-9a-f-]{36}/.test(loc) ? loc : null;
+  return { status: r.status, location: created, text: errMsg ? `role="alert">${errMsg}<` : await r.text() };
 };
 const errText = (r) => (r.text.match(/role="alert"[^>]*>([^<]+)/) ?? r.text.match(/"error":"([^"]+)"/) ?? [])[1] ?? '';
 

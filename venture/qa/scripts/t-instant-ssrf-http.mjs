@@ -27,7 +27,8 @@ for (const u of ['http://127.0.0.1:4500/', 'http://169.254.169.254/', 'http://la
   const r = await fetch(DEV_BASE + '/app/sites/new', { method: 'POST', body: fd, headers: { cookie: c }, redirect: 'manual' });
   const loc = r.headers.get('location');
   // rejected = no redirect, or (after the L3 fix) a redirect back to the form with ?error=
-  check(`add-site (dev env) rejects ${u}`, !loc || /[?&]error=/.test(loc), `${r.status} ${loc ?? ''}`);
+  // QA round 2: rejected = did NOT redirect to a created site (and the error is surfaced)
+  check(`add-site (dev env) rejects ${u}`, !(loc && /\/app\/sites\/[0-9a-f-]{36}/.test(loc)) && (!loc || /[?&]error=/.test(loc)), `${r.status} ${loc ?? ''}`);
 }
 
 // ---- Instant check on a real public site (example.com) - one run, harmless

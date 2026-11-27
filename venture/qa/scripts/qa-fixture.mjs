@@ -32,7 +32,8 @@ const DEFAULTS = {
   nonHtml: true, // /download (no extension) returns application/pdf
   override: {}, // path -> status code, or {xrobots, title} tweaks for /extra/N pages
   privateLinked: true, // link to /private/secret (robots-disallowed)
-  apexRedirectAll: false, // every request on host localhost -> 301 to 127.0.0.1 (apex->www simulation)
+  apexRedirectAll: false,
+  hostRedirectAllTo: null, // e.g. 'http://redirector.qa-ssrf.test:4501' : every request on host 127.0.0.1 -> 301 there (site moved/hijacked) // every request on host localhost -> 301 to 127.0.0.1 (apex->www simulation)
 };
 let state = { ...DEFAULTS };
 const hits = [];
@@ -90,6 +91,7 @@ const server = http.createServer(async (req, res) => {
   if (p === '/__hits') return send(200, JSON.stringify(hits), { 'content-type': 'application/json' });
 
   // www-style redirect simulation: requests for host "localhost" on /apex go to 127.0.0.1
+  if (state.hostRedirectAllTo && req.headers.host?.startsWith('127.0.0.1')) return send(301, '', { location: state.hostRedirectAllTo + p + u.search });
   if (req.headers.host?.startsWith('localhost') && (p === '/' || state.apexRedirectAll)) {
     return send(301, '', { location: `http://127.0.0.1:${PORT}${p}${u.search}` });
   }

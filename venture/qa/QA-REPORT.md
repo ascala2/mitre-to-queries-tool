@@ -144,3 +144,48 @@
 - I added local-only `/etc/hosts` entries `*.qa-ssrf.test` (listed in `run-all.sh`) to simulate DNS names that resolve to private addresses.
 - QA used the database `indexsiren_qa_test`. Following the README literally, I dropped and recreated the `indexsiren` user and the `indexsiren` and `indexsiren_test` databases.
 - I fixed no app code.
+
+---
+
+## Re-verification (round 2)
+
+- **Date:** 2026-11-27
+- **Build under test:** commit `89f5908` ("Fix QA findings…")
+- **Setup:** I dropped and recreated `indexsiren_qa_test` (a fresh DB), rebuilt the app, and re-ran the full `run-all.sh` suite (18 scripts) plus the new round-2 scripts below. I fixed no app code.
+
+### Results
+
+| Item | Result | Evidence |
+|---|---|---|
+| Suites | **PASS** | `npm test`: 12 files, **171/171** (stripe-mock and `indexsiren_it` present, nothing skipped). `npm run e2e`: **5/5** (47s; includes a new H4 test). `npm run build`: OK. `npx tsc --noEmit`: 0 errors. |
+| Full QA suite on a fresh DB | **PASS** | Every script reports all checks passed: auth/IDOR 38/38, controls 7/7, sites/limits 29/29, SSRF 45/45, redirects 8/8, HTTP SSRF + instant 23/23, crawler 22+1+1, diff/alerts 45/45, billing 27/27, trial 6/6, report 16/16, instant cap 8/8, stuck crawl 1/1, metrics 20/20, landing/UX 56/56. No-JS settings save: 124 ms. |
+| Engineering's harness edits | **PASS, with tightening** | **TRUSTED_PROXY_HOPS=2 in `run-all.sh`:** this is acceptable. Combined with server.ts appending the peer, it models one appending reverse proxy, and the XFF-spoof check still bites (7/7 got 429). The shipped default is tested separately below. **`?error=` redirects:** the edited add-site checks counted *any* redirect without `?error=` as success, which is weaker than intended. I tightened both (`t-sites-limits.mjs`, `t-instant-ssrf-http.mjs`) so that only a redirect to `/app/sites/<uuid>` counts as a created site. All checks still pass. No other check was weakened: I reviewed the full diff of `venture/qa` in 89f5908. |
+| H4, default config | **PASS** | `t-r2-h4-h1.sh`: `npm start` (server.ts) with TRUSTED_PROXY_HOPS **unset** and **=1**. 7 instant checks, each with a fresh spoofed XFF, returned `400×5, 429, 429`. 22 magic-link requests with spoofed XFF hit 429 on the 21st (the per-IP limit holds). **Bare `next start`:** spoofing still bypasses the limit (7×400, no 429), and it boots even with `APP_ENV=production`. It does not refuse to start, but README (deploy checklist step 4, and Known limitations) and DECISIONS #23 state it is unsupported. That meets the agreed bar; it remains a deployment-discipline risk (R2-L1). |
+| H1 | **PASS** | With `.env.example` copied as-is to `.env`, `npm start` refuses to start ("Refusing to start with APP_ENV=production: RESEND_API_KEY… APP_SECRET…") and the process exits, and `npm run worker` also refuses (exit 1). With only `RESEND_API_KEY` and a real `APP_SECRET` added, `/api/dev/emails`, `/dev/emails` and `/billing/mock-checkout` all return **404**. With the template `change-me…` secret, it also refuses. |
+| C1 gzip bomb | **PASS** | The decoded body was capped at 5,242,880 bytes, RSS grew by only **20 MB**, in 53 ms (was +2,179 MB). |
+| M1 drip | **PASS** | Aborted at **20,005 ms** ("Timed out after 20s"); was 310,254 ms. |
+| H5 stuck crawl | **PASS** | With a 2-day-old `running` row in place, the deploy hook reaped it and started a new crawl (`alreadyRunning:false`). Code review: atomic queued→running claim, a partial unique index allowing one active crawl per site, a heartbeat every 60s, job expiry scaled to the budget, and `job.signal` honoured. A real 30-minute expiry was not waited out. |
+| H3 duplicate subscription | **PASS** | UI: 0 Checkout forms for a paying customer. **Server side** (`t-r2-dupsub.mjs`, 4/4): calling the checkout action directly for an active or past_due workspace created **0** Checkout sessions and 1 portal session, and redirected to the portal. Deleting the old subscription is ignored ("not the workspace's current subscription"). |
+| M4 concurrent add-site | **PASS** | 6 parallel adds on Free created exactly 1 site. |
+| H2 apex→www | **PASS**, but see R2-H1 | The crawl of `localhost`→`127.0.0.1` covered 8 pages at 200 (was 1). |
+| M2, M3, M5 | **PASS** | Issues on robots-blocked pages stay open, and there is no duplicate digest. The Agency report has no brand anywhere. Report-link rotation is now in the UI (covered by the report test). |
+| Lows | **PASS** (spot-checked) | Both IPv6 forms rejected. Snooze with NaN returns 200 and is a no-op. Unauthorized actions return 404. No-JS forms work. No sideways scroll at 375px. Labels present and contrast at AA on the audited pages. HSTS and CSP present. "site_unreachable" finding added. Deploy quota no longer spent on reuse. Copy fixed. |
+| E2E main flow, regression skim | **PASS** | The app's flow spec passes 5/5: landing, instant check, SSRF, signup, add site, baseline, bad deploy, alerts, digest, report, snooze, mock checkout, upgrade. My landing/UX Playwright run passes 56/56. |
+
+### New bugs found in round 2
+
+**R2-H1 (High): a site added as its bare domain that moves *entirely* to another domain raises no alert.**
+- **Cause:** a side effect of the H2 fix. `src/lib/crawler/crawl.ts` (step 2, about lines 140–152) adopts **any** final host the start URL redirects to, not just the www/apex variant. Baseline URLs on the old host are then dropped from the frontier, because they aren't "same site", so the diff has no signal for them. The new domain's pages appear only as INFO `new_page`. The root's redirect doesn't alert either, because the baseline root was already a redirect (`wasOk=false` in `engine.ts`).
+- **Repro:** `t-r2-offsite.mts --apex`, using fixture :4501 and the hosts entry `redirector.qa-ssrf.test`:
+  1. Baseline: start URL `http://localhost:4501/`, which redirects to `127.0.0.1`.
+  2. Then every request on `127.0.0.1` 301s to `redirector.qa-ssrf.test`.
+  3. Result: **0 WARNING/CRITICAL changes**, only 7 × `info:new_page`.
+- **Impact:** a botched migration, or an expired or hijacked domain, goes unreported for exactly the users H2 was meant to help.
+- **Variant:** when the site was added as its final host, the same move produces only one WARNING (`page_redirects@/`) and no page-level signal.
+- **Suggested fix:** only adopt hosts that are `sameSiteHost` (www variants). For any other cross-host final URL, raise a CRITICAL "site now redirects to another domain" (compare against the baseline crawl's `effective_url`), and keep checking the baseline URLs.
+
+**R2-L1 (Low, deployment risk): bare `next start` neither refuses to start nor warns.**
+- It is documented as unsupported. Under it, XFF spoofing still bypasses every IP rate limit, and it boots with `APP_ENV=production`. A startup warning would make the mistake visible, for example server.ts setting a flag that the instrumentation hook checks.
+
+### Round 2 scripts
+`t-r2-h4-h1.sh` (temporarily swaps `app/.env` and restores it), `t-r2-dupsub.mjs`, `t-r2-offsite.mts` (and `--apex`). The fixture gained a `hostRedirectAllTo` state. All are appended to `run-all.sh`.
