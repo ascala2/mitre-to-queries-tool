@@ -17,6 +17,7 @@
     "screenshots": "E2E_SCREENSHOTS=1 playwright test",
     "fixture": "tsx tests/fixtures/server.ts",
     "metrics": "tsx scripts/metrics.ts",
+    "status": "tsx scripts/status.ts",
     "stripe:setup": "tsx scripts/stripe-setup.ts",
     "typecheck": "tsc --noEmit"
   },

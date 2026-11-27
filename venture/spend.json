@@ -1,0 +1,12 @@
+{
+  "currency": "USD",
+  "_note": "Spend ledger read by `npm run status` (app/scripts/status.ts). Add one entry per charge. Caps are the owner-approved budgets (DECISIONS #13).",
+  "budgets": {
+    "tools_domain_hosting": 150,
+    "ads": 150
+  },
+  "entries": [
+    { "date": "2026-11-27", "category": "tools_domain_hosting", "vendor": "none", "amount": 0, "note": "No spend yet (local development only)" },
+    { "date": "2026-11-27", "category": "ads", "vendor": "none", "amount": 0, "note": "Ads not started; needs organic signal + approval" }
+  ]
+}
