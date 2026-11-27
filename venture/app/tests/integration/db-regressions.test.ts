@@ -138,6 +138,50 @@ describe.skipIf(!up)('DB regressions', () => {
     expect(third).toHaveLength(0);
   });
 
+  it('lifecycle: idempotent per key, respects opt-out, transactional ignores opt-out', async () => {
+    const lc = await import('@/lib/mail/lifecycle');
+    const d = m.db.db();
+    const S = m.db.schema;
+    const { eq } = await import('drizzle-orm');
+    const before = (await d.select().from(S.devEmails)).length;
+    expect((await lc.sendLifecycle('welcome', wsId, `welcome:${wsId}`)).sent).toBe(true);
+    expect((await lc.sendLifecycle('welcome', wsId, `welcome:${wsId}`)).reason).toBe('duplicate');
+    const mails = await d.select().from(S.devEmails);
+    expect(mails.length).toBe(before + 1);
+    const welcome = mails.find((x) => x.subject.startsWith('Welcome'))!;
+    expect(welcome.text).toContain('deploy hook');
+    expect(welcome.text).toMatch(/Email preferences \/ unsubscribe: http.*\/email\/preferences\?u=/);
+    expect(welcome.text).toContain('[Postal address');
+    // opt out: lifecycle suppressed, payment_failed still sent
+    const [ws] = await d.select().from(S.workspaces).where(eq(S.workspaces.id, wsId));
+    await lc.setLifecycleEmails(ws.ownerId, false);
+    expect((await lc.sendLifecycle('trial_ending', wsId, `trial_ending:${wsId}`)).reason).toBe('opted_out');
+    expect((await lc.sendLifecycle('payment_failed', wsId, `payment_failed:${wsId}:x`)).sent).toBe(true);
+    await lc.setLifecycleEmails(ws.ownerId, true);
+    expect(lc.verifyPrefsToken(ws.ownerId, lc.prefsToken(ws.ownerId))).toBe(true);
+    expect(lc.verifyPrefsToken(ws.ownerId, 'x'.repeat(32))).toBe(false);
+  });
+
+  it('lifecycle: day-11 trial reminder once; trial end email on downgrade', async () => {
+    const lc = await import('@/lib/mail/lifecycle');
+    const { expireTrials } = await import('@/lib/services/scheduler');
+    const d = m.db.db();
+    const S = m.db.schema;
+    const { eq } = await import('drizzle-orm');
+    const [u] = await d.insert(S.users).values({ email: 'trial@example.test' }).returning();
+    const [w] = await d.insert(S.workspaces).values({ name: 't', ownerId: u.id, plan: 'agency_trial', trialEndsAt: new Date(Date.now() + 2.5 * 86_400_000) }).returning();
+    const [w2] = await d.insert(S.workspaces).values({ name: 't2', ownerId: u.id, plan: 'agency_trial', trialEndsAt: new Date(Date.now() + 9 * 86_400_000) }).returning();
+    expect(await lc.sendTrialEndingReminders()).toBe(1);
+    expect(await lc.sendTrialEndingReminders()).toBe(0);
+    const sent = await d.select().from(S.devEmails).where(eq(S.devEmails.to, 'trial@example.test'));
+    expect(sent.map((x) => x.subject)).toEqual([expect.stringMatching(/trial ends on/)]);
+    await d.update(S.workspaces).set({ trialEndsAt: new Date(Date.now() - 1000) }).where(eq(S.workspaces.id, w.id));
+    expect(await expireTrials()).toBeGreaterThanOrEqual(1);
+    const after = await d.select().from(S.devEmails).where(eq(S.devEmails.to, 'trial@example.test'));
+    expect(after.some((x) => /trial has ended/.test(x.subject))).toBe(true);
+    expect(w2.plan).toBe('agency_trial');
+  });
+
   it('M4: parallel add-site requests cannot exceed the plan limit', async () => {
     const d = m.db.db();
     const S = m.db.schema;

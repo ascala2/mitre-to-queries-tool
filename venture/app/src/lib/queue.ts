@@ -5,6 +5,7 @@ export const QUEUES = {
   crawl: 'crawl',
   instant: 'instant-check',
   tick: 'schedule-tick',
+  lifecycle: 'lifecycle-email',
 } as const;
 
 const g = globalThis as unknown as { __isBoss?: Promise<PgBoss> };

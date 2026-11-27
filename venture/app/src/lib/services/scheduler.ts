@@ -4,6 +4,7 @@ import { activeSiteIds, isCrawlDue } from '../plans';
 import { limitsFor } from './workspace';
 import { requestCrawl } from './crawls';
 import { track } from '../events';
+import { sendTrialEnded } from '../mail/lifecycle';
 
 /** Downgrade expired agency trials to free. Returns number downgraded. */
 export async function expireTrials(now = new Date()): Promise<number> {
@@ -12,7 +13,10 @@ export async function expireTrials(now = new Date()): Promise<number> {
     .set({ plan: 'free' })
     .where(and(eq(schema.workspaces.plan, 'agency_trial'), lte(schema.workspaces.trialEndsAt, now)))
     .returning({ id: schema.workspaces.id });
-  for (const r of rows) await track('trial_expired', { workspaceId: r.id });
+  for (const r of rows) {
+    await track('trial_expired', { workspaceId: r.id });
+    await sendTrialEnded(r.id).catch((e) => console.error('[lifecycle] trial_ended email failed', e));
+  }
   return rows.length;
 }
 

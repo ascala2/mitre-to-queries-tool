@@ -8,6 +8,8 @@ import { activeSiteIds, crawlBudgetSeconds, crawlJobExpirySeconds, PLANS, STALE_
 import { limitsFor, getWorkspace } from './workspace';
 import { refreshSiteStatus } from './sites';
 import { sendDigest } from '../alerts/digest';
+import { auditCrawl } from '../diff/audit';
+import { sendLifecycle } from '../mail/lifecycle';
 import { track } from '../events';
 
 export type CrawlTrigger = 'initial' | 'scheduled' | 'deploy' | 'manual';
@@ -229,6 +231,19 @@ export async function runCrawl(crawlId: string, signal?: AbortSignal) {
     let newIssues: (typeof schema.issues.$inferSelect)[] = [];
     if (!baseline) {
       await d.update(schema.sites).set({ baselineCrawlId: crawlId, status: 'ok' }).where(eq(schema.sites.id, site.id));
+      // "First check results" email: once per workspace (its first baseline), with today's problems.
+      try {
+        const audit = auditCrawl(site.url, result);
+        await sendLifecycle('first_check', ws.id, `first_check:${ws.id}`, {
+          siteName: site.name,
+          siteUrl: site.url,
+          sitePath: `/app/sites/${site.id}`,
+          pagesChecked: audit.pagesChecked,
+          findings: audit.findings.map((f) => ({ severity: f.severity, title: f.title })),
+        });
+      } catch (e) {
+        console.error('[lifecycle] first_check email failed', e);
+      }
     } else {
       const changes = diffCrawls(baseline, { site: result.site, pages: result.pages }, { ignorePatterns: site.ignorePatterns });
       const checked = new Set(result.pages.filter((p) => p.status !== -1).map((p) => p.url));

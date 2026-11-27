@@ -1,9 +1,7 @@
 import { desc, eq } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { track } from '../events';
-import { getMailer } from '../mail/mailer';
-import { appUrl } from '../env';
-import { BRAND } from '../brand';
+import { sendLifecycle } from '../mail/lifecycle';
 import type { BillingStore } from './index';
 
 export const dbBillingStore: BillingStore & { releaseEvent(id: string): Promise<void> } = {
@@ -39,17 +37,8 @@ export const dbBillingStore: BillingStore & { releaseEvent(id: string): Promise<
     await track(name, { workspaceId, props });
   },
   async notifyPaymentFailed(workspaceId) {
-    const d = db();
-    const [row] = await d
-      .select({ email: schema.users.email })
-      .from(schema.workspaces)
-      .innerJoin(schema.users, eq(schema.users.id, schema.workspaces.ownerId))
-      .where(eq(schema.workspaces.id, workspaceId));
-    if (!row) return;
-    await getMailer().send({
-      to: row.email,
-      subject: `${BRAND.name}: payment failed`,
-      text: `Your latest ${BRAND.name} payment didn't go through. Monitoring continues for now; please update your card: ${appUrl()}/app/billing`,
-    });
+    // One email per workspace per day, however many retries/events Stripe sends.
+    const day = new Date().toISOString().slice(0, 10);
+    await sendLifecycle('payment_failed', workspaceId, `payment_failed:${workspaceId}:${day}`);
   },
 };

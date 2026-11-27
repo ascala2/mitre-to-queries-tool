@@ -8,6 +8,8 @@ import { databaseUrl, isTest } from '../lib/env';
 import { QUEUES, ensureQueues } from '../lib/queue';
 import { runCrawl, reapStaleCrawls } from '../lib/services/crawls';
 import { assertProductionConfig } from '../lib/env';
+import { sendLifecycle, sendTrialEndingReminders } from '../lib/mail/lifecycle';
+import type { LifecycleKind } from '../lib/mail/templates';
 import { runInstantCheck } from '../lib/services/instant';
 import { expireTrials, scheduleDueCrawls } from '../lib/services/scheduler';
 import { BRAND } from '../lib/brand';
@@ -35,9 +37,15 @@ async function main() {
     for (const job of jobs) await runInstantCheck(job.data.id, job.signal);
   });
 
+  await boss.work<{ kind: LifecycleKind; workspaceId: string; key: string }>(QUEUES.lifecycle, { pollingIntervalSeconds: poll }, async (jobs) => {
+    for (const job of jobs) await sendLifecycle(job.data.kind, job.data.workspaceId, job.data.key);
+  });
+
   await boss.work(QUEUES.tick, { pollingIntervalSeconds: poll }, async () => {
     const reaped = await reapStaleCrawls();
     if (reaped) console.log(`[worker] tick: reaped ${reaped} stale crawls`);
+    const reminded = await sendTrialEndingReminders().catch((e) => (console.error('[worker] trial reminders failed', e), 0));
+    if (reminded) console.log(`[worker] tick: ${reminded} trial-ending reminders sent`);
     const expired = await expireTrials();
     const queued = await scheduleDueCrawls();
     if (expired || queued) console.log(`[worker] tick: ${expired} trials expired, ${queued} crawls queued`);

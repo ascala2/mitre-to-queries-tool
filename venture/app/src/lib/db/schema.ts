@@ -19,6 +19,8 @@ const id = () => uuid('id').primaryKey().defaultRandom();
 export const users = pgTable('users', {
   id: id(),
   email: text('email').notNull().unique(),
+  /** Product/lifecycle emails (welcome, trial reminders). Transactional emails ignore this. */
+  lifecycleEmails: boolean('lifecycle_emails').notNull().default(true),
   createdAt: ts('created_at').notNull().defaultNow(),
 });
 
@@ -234,4 +236,25 @@ export const stripeEvents = pgTable('stripe_events', {
   id: text('id').primaryKey(),
   type: text('type').notNull(),
   createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+/** Idempotency log for lifecycle emails: one row per logical email (unique key). */
+export const emailLog = pgTable('email_log', {
+  key: text('key').primaryKey(),
+  kind: text('kind').notNull(),
+  to: text('to').notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+/** Newsletter / checklist sign-ups (double opt-in). */
+export const subscribers = pgTable('subscribers', {
+  id: id(),
+  email: text('email').notNull().unique(),
+  /** pending | confirmed | unsubscribed */
+  status: text('status').notNull().default('pending'),
+  source: text('source').notNull().default('deploy-mistakes'),
+  confirmTokenHash: text('confirm_token_hash'),
+  ipHash: text('ip_hash'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  confirmedAt: ts('confirmed_at'),
 });

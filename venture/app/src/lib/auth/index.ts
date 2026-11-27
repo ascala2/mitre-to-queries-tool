@@ -64,6 +64,13 @@ export async function consumeMagicLink(token: string): Promise<{ sessionToken: s
         .returning();
       await d.insert(schema.memberships).values({ userId: user.id, workspaceId: ws.id, role: 'owner' });
       await track('signup', { userId: user.id, workspaceId: ws.id });
+      // Day-0 welcome + deploy-hook nudge, sent by the worker (idempotent by key).
+      try {
+        const { enqueue, QUEUES } = await import('../queue');
+        await enqueue(QUEUES.lifecycle, { kind: 'welcome', workspaceId: ws.id, key: `welcome:${ws.id}` });
+      } catch (e) {
+        console.error('[lifecycle] could not enqueue welcome email', e);
+      }
     }
   } else {
     await track('login', { userId: user.id });
