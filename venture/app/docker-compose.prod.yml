@@ -1,0 +1,81 @@
+# Fallback deployment for a single small VPS ($5-10/month): Postgres + web + worker + Caddy (TLS).
+# Usage (on the VPS, in venture/app):
+#   cp .env.example .env.prod && edit it   (APP_ENV=production, APP_URL=https://your-domain, secrets...)
+#   DOMAIN=your-domain.com docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+# Caddy obtains a Let's Encrypt certificate automatically once DNS points at the VPS.
+name: indexsiren
+
+x-app: &app
+  build:
+    context: .
+    args:
+      APP_URL: ${APP_URL}
+      NEXT_PUBLIC_UMAMI_URL: ${NEXT_PUBLIC_UMAMI_URL:-}
+      NEXT_PUBLIC_UMAMI_SITE_ID: ${NEXT_PUBLIC_UMAMI_SITE_ID:-}
+  image: indexsiren:latest
+  env_file: .env.prod
+  environment:
+    APP_ENV: production
+    DATABASE_URL: postgres://indexsiren:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/indexsiren
+    # One reverse proxy (Caddy) appends the client IP, then server.ts appends Caddy's address.
+    TRUSTED_PROXY_HOPS: "2"
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: indexsiren
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: indexsiren
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U indexsiren"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *app
+    command: ["node_modules/.bin/tsx", "scripts/migrate.ts"]
+    restart: "no"
+
+  web:
+    <<: *app
+    command: ["node_modules/.bin/tsx", "server.ts"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    expose:
+      - "3000"
+
+  worker:
+    <<: *app
+    command: ["node_modules/.bin/tsx", "src/worker/index.ts"]
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - web
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  caddy_data:

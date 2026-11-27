@@ -34,7 +34,9 @@ When `RESEND_API_KEY` is empty, emails are printed to the worker or web console 
 | `npm run e2e` | Playwright end-to-end run. It resets `indexsiren_test` and starts the fixture site, worker and a production build. Screenshots go to `test-results/` |
 | `npm run screenshots` | The same run, but it also rewrites the committed screenshots in `../screenshots/` |
 | `npm run fixture` | Runs the mutable fixture website on :4010 |
-| `npm run metrics -- 14` | Daily event counts and MRR, for STATUS.md |
+| `npm run metrics -- 14` | Daily event counts and MRR |
+| `npm run status` | Regenerates `venture/STATUS.md` (scoreboard vs BRIEF targets, conversion, churn, daily table, spend from `venture/spend.json`) |
+| `npm run content:sync` | Copies guides from `venture/marketing` into `content/guides` (also runs before `npm run build`) |
 | `npm run stripe:setup` | Creates products and prices in Stripe **test** mode and prints the `STRIPE_PRICE_*` lines. Refuses live keys |
 
 stripe-mock for the integration tests: `docker run --rm -p 12111:12111 stripe/stripe-mock:latest`.
@@ -52,6 +54,8 @@ See `.env.example`. Key points:
 - `CRAWL_RPS`: requests per second per host. It is capped at 2 outside tests.
 
 ## Deploying (checklist)
+
+The step-by-step owner guide for Railway, plus a single-VPS Docker Compose fallback, is **[docs/DEPLOY.md](docs/DEPLOY.md)**. In short:
 
 1. Run `cp .env.example .env` and keep `APP_ENV=production`. Set `APP_URL` (https), a random `APP_SECRET`, `RESEND_API_KEY` and `MAIL_FROM`, and the Stripe keys and prices. Startup fails loudly if the email key or secret is missing.
 2. Never deploy with `APP_ENV=development` or `test`. Those modes expose `/dev/emails` and `/api/dev/emails`, which contain every user's sign-in link, plus the mock checkout.
@@ -85,6 +89,19 @@ Next.js (App Router)            Postgres                 Worker (tsx src/worker)
 - Unit (`tests/unit`): robots parsing, SSRF guard, URL and glob helpers, HTML extraction, diff engine rules, plan limits, digest rendering, Slack URL validation, Stripe webhook signature and event handling, and a crawler run against the fixture site.
 - Integration (`tests/integration`): `StripeBilling` against stripe-mock.
 - E2E (`tests/e2e/flow.spec.ts`) covers this flow: landing and pricing → instant check → SSRF rejection → magic-link sign-up through the dev inbox → add the fixture site → baseline → mutate the fixture (noindex, canonical to staging, 404, title removed) → deploy webhook → CRITICAL and WARNING issues in the dashboard → digest email → client report → snooze → mock checkout → signed `checkout.session.completed` fixture upgrades the plan → branded report on Freelancer.
+
+## Lifecycle emails, guides and email capture
+
+- **Lifecycle emails** (`src/lib/mail/templates.ts`, `lifecycle.ts`):
+  - welcome + deploy-hook nudge (day 0, on signup)
+  - first check results (after the workspace's first baseline)
+  - trial ending (day 11, scheduler tick) and trial ended (day 14, on downgrade)
+  - payment failed
+  - Each email has a unique key in `email_log`, so it is sent at most once.
+  - Every email links to `/email/preferences` (signed, no login) and sends RFC 8058 one-click `List-Unsubscribe` headers. The footer shows `MAIL_POSTAL_ADDRESS`. Payment-failed emails are transactional and ignore the opt-out.
+- **Guides:** markdown in `content/guides` is rendered at `/guides/<slug>`. Anything not marked `status: published` in its front matter is a draft: noindex, left out of the sitemap, and 404 in production unless `SHOW_DRAFT_GUIDES=1`.
+- **`/deploy-mistakes`:** renders the checklist guide with a double opt-in email capture (`subscribers` table, confirm and unsubscribe by POST) and an instant-check CTA.
+- **Own SEO:** sitemap (indexable pages only), robots.txt, canonicals, an OG/Twitter card image generated at `/og`, and JSON-LD: SoftwareApplication and FAQPage on `/`, Article on guides.
 
 ## Known limitations (v1)
 
