@@ -2,7 +2,7 @@
 export type AppEnv = 'development' | 'test' | 'production';
 
 export function appEnv(): AppEnv {
-  const v = process.env.SITEDRIFT_ENV;
+  const v = process.env.APP_ENV;
   if (v === 'development' || v === 'test') return v;
   return 'production';
 }
@@ -15,7 +15,7 @@ export function appUrl(): string {
 }
 
 export function databaseUrl(): string {
-  return process.env.DATABASE_URL ?? 'postgres://sitedrift:sitedrift@localhost:5432/sitedrift';
+  return process.env.DATABASE_URL ?? 'postgres://indexsiren:indexsiren@localhost:5432/indexsiren';
 }
 
 export function appSecret(): string {
@@ -27,4 +27,5 @@ export function appSecret(): string {
   return s;
 }
 
-export const USER_AGENT = 'SiteDriftBot/1.0 (+https://sitedrift.example/bot)';
+import { BRAND } from './brand';
+export const USER_AGENT = BRAND.userAgent;

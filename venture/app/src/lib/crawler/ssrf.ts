@@ -73,7 +73,7 @@ export function isBlockedIp(ip: string): boolean {
   return true; // not an IP at all: refuse
 }
 
-/** Hosts exempt from the guard. Only honoured when SITEDRIFT_ENV=test. */
+/** Hosts exempt from the guard. Only honoured when APP_ENV=test. */
 export function testAllowedHosts(): Set<string> {
   if (!isTest()) return new Set();
   return new Set(

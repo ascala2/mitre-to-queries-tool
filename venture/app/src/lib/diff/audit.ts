@@ -192,7 +192,7 @@ export function auditCrawl(startUrl: string, crawl: CrawlResult): AuditResult {
       rule: 'js_only',
       severity: 'info',
       title: 'The homepage has no crawlable links in its HTML',
-      detail: 'The site may render with JavaScript. SiteDrift v1 reads server HTML only, so results may be incomplete.',
+      detail: 'The site may render with JavaScript. IndexSiren v1 reads server HTML only, so results may be incomplete.',
       urls: [home.url],
     });
 

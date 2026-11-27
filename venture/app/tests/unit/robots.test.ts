@@ -17,8 +17,8 @@ describe('robots.txt parsing', () => {
 
   it('Disallow: / blocks everything except robots.txt itself', () => {
     const r = parseRobots('User-agent: *\nDisallow: /');
-    expect(isAllowed(r, 'SiteDriftBot/1.0', U('/'))).toBe(false);
-    expect(isAllowed(r, 'SiteDriftBot/1.0', U('/robots.txt'))).toBe(true);
+    expect(isAllowed(r, 'IndexSirenBot/1.0', U('/'))).toBe(false);
+    expect(isAllowed(r, 'IndexSirenBot/1.0', U('/robots.txt'))).toBe(true);
   });
 
   it('empty Disallow allows all', () => {
@@ -29,7 +29,7 @@ describe('robots.txt parsing', () => {
   it('specific agent group overrides *', () => {
     const r = parseRobots('User-agent: *\nDisallow: /\n\nUser-agent: Googlebot\nAllow: /\n');
     expect(isAllowed(r, 'Googlebot', U('/x'))).toBe(true);
-    expect(isAllowed(r, 'SiteDriftBot/1.0 (+https://x)', U('/x'))).toBe(false);
+    expect(isAllowed(r, 'IndexSirenBot/1.0 (+https://x)', U('/x'))).toBe(false);
   });
 
   it('does not treat googlebot-image group as googlebot', () => {
@@ -38,8 +38,8 @@ describe('robots.txt parsing', () => {
   });
 
   it('matches agent case-insensitively and by product token', () => {
-    const r = parseRobots('User-agent: sitedriftbot\nDisallow: /private\n');
-    expect(isAllowed(r, 'SiteDriftBot/1.0 (+https://sitedrift.example/bot)', U('/private/a'))).toBe(false);
+    const r = parseRobots('User-agent: indexsirenbot\nDisallow: /private\n');
+    expect(isAllowed(r, 'IndexSirenBot/1.0 (+https://indexsiren.com/bot)', U('/private/a'))).toBe(false);
   });
 
   it('longest match wins; allow wins ties', () => {

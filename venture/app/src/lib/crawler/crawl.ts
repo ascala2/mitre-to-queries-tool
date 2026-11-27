@@ -3,7 +3,7 @@ import { extractPage, parseSitemap } from './extract';
 import { isAllowed, robotsFromResponse, rulesFor, type ParsedRobots } from './robots';
 import { looksLikePage, normalizeUrl } from './url';
 import type { CrawlResult, PageSnapshot, SiteSnapshot } from './types';
-import { USER_AGENT } from '../env';
+import { USER_AGENT, isTest } from '../env';
 
 export interface CrawlOptions {
   startUrl: string;
@@ -61,7 +61,9 @@ export async function crawlSite(opts: CrawlOptions): Promise<CrawlResult> {
   const origin = new URL(start).origin;
   const host = new URL(start).host.toLowerCase();
 
-  const rps = Math.min(Math.max(opts.rps ?? Number(process.env.CRAWL_RPS ?? 2), 0.1), 2);
+  // Politeness cap: <=2 req/s per host. Only the test environment may go faster (local fixtures).
+  const maxRps = isTest() ? 100 : 2;
+  const rps = Math.min(Math.max(opts.rps ?? Number(process.env.CRAWL_RPS ?? 2), 0.1), maxRps);
   let interval = 1000 / rps;
 
   // robots.txt (fetched first, also a monitored field)

@@ -17,7 +17,7 @@ describe('isBlockedIp', () => {
 
 describe('assertPublicUrl', () => {
   afterEach(() => {
-    delete process.env.SITEDRIFT_ENV;
+    delete process.env.APP_ENV;
     delete process.env.SSRF_TEST_ALLOW_HOSTS;
   });
 
@@ -54,13 +54,13 @@ describe('assertPublicUrl', () => {
     await expect(assertPublicUrl('http://nope.example', async () => { throw new Error('ENOTFOUND'); })).rejects.toThrow(/resolve/);
   });
 
-  it('test allow-list only applies when SITEDRIFT_ENV=test', async () => {
+  it('test allow-list only applies when APP_ENV=test', async () => {
     process.env.SSRF_TEST_ALLOW_HOSTS = '127.0.0.1,localhost';
-    process.env.SITEDRIFT_ENV = 'production';
+    process.env.APP_ENV = 'production';
     await expect(assertPublicUrl('http://127.0.0.1:4010/', resolveTo())).rejects.toThrow(SsrfError);
-    process.env.SITEDRIFT_ENV = 'development';
+    process.env.APP_ENV = 'development';
     await expect(assertPublicUrl('http://127.0.0.1:4010/', resolveTo())).rejects.toThrow(SsrfError);
-    process.env.SITEDRIFT_ENV = 'test';
+    process.env.APP_ENV = 'test';
     await expect(assertPublicUrl('http://127.0.0.1:4010/', resolveTo())).resolves.toBeInstanceOf(URL);
     await expect(assertPublicUrl('http://10.0.0.1/', resolveTo())).rejects.toThrow(SsrfError);
   });

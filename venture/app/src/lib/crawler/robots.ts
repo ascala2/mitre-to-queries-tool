@@ -64,7 +64,7 @@ export function parseRobots(body: string): ParsedRobots {
   return { groups, sitemaps };
 }
 
-/** Pick rules applying to the given user agent string (e.g. "SiteDriftBot/1.0" or "Googlebot"). */
+/** Pick rules applying to the given user agent string (e.g. "IndexSirenBot/1.0" or "Googlebot"). */
 export function rulesFor(parsed: ParsedRobots, userAgent: string): { rules: RobotsRule[]; crawlDelay?: number } {
   const token = userAgent.toLowerCase().split('/')[0].trim();
   let best = parsed.groups.filter((g) => g.agents.some((a) => a !== '*' && a === token));
