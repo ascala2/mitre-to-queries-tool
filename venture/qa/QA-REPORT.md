@@ -309,3 +309,9 @@ Set `MAIL_POSTAL_ADDRESS`, ideally enforced at boot (R4-M1), before any real ema
 
 ### Round 4 scripts
 `t-r4-lifecycle.mts`, `t-r4-http.mjs`, `t-r4-offsite.mjs`, `t-r4-status.mjs`, `t-r4-seo.mjs` and `pw-r4-ux.mjs`, all appended to `run-all.sh`, plus the `digestsFor` helper in `lib.mjs`.
+
+## Round 5 harness maintenance (lead)
+- `env-qa.sh` now exports `MAIL_POSTAL_ADDRESS`. The app intentionally refuses to boot in production mode without it, per the R4-M1 fix. That explains 4 failures in engineering's run.
+- `t-diff-alerts.mjs` wrong-token check no longer flakes. It used to set the last char to `x`, which left the token unchanged ~1/64 of the time; it now always mutates. That explains the other 2 failures.
+- `t-r2-h4-h1.sh` H1 boot check now passes `MAIL_POSTAL_ADDRESS`, which explains 3 more env-only failures.
+- No check assertions were weakened. Full `run-all.sh` on a fresh DB: 522 PASS. The only 3 FAILs were env-only (the H1 boot check above); rerun after the fix: all PASS.

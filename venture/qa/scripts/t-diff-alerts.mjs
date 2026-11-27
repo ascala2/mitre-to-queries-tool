@@ -150,7 +150,7 @@ d = await deploy();
 check('threshold=critical: warning-only crawl sends no digest', (await digests()).length === bd2 && (await newIssuesOf(d.crawl.id)).some((r) => r.rule === 'page_redirects'));
 
 // ---- Deploy webhook security
-const wrong = await fetch(`${BASE}/api/hooks/deploy/${sid}/${token.slice(0, -1)}x`, { method: 'POST' });
+const wrong = await fetch(`${BASE}/api/hooks/deploy/${sid}/${token.slice(0, -1)}${token.endsWith('x') ? 'y' : 'x'}`, { method: 'POST' });
 check('wrong deploy token -> 404', wrong.status === 404);
 const shortTok = await fetch(`${BASE}/api/hooks/deploy/${sid}/a`, { method: 'POST' });
 check('short token -> 404 (no length-mismatch crash)', shortTok.status === 404);

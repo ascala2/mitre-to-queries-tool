@@ -8,3 +8,4 @@ export STRIPE_SECRET_KEY=
 export STRIPE_WEBHOOK_SECRET=whsec_qa_secret
 export RESEND_API_KEY=
 export CRAWL_RPS=50
+export MAIL_POSTAL_ADDRESS="QA Test Co, 1 Test Street, Testville 00000"  # round 5: app refuses production-mode boot without it

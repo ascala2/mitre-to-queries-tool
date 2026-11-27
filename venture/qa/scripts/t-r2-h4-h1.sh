@@ -56,7 +56,7 @@ grep -m3 -E "Refusing|RESEND|APP_SECRET" "$LOGS/r2-h1-web.log" | sed 's/^/INFO /
 grep -q "Refusing to start" "$LOGS/r2-h1-worker.log"; ok $([ $? = 0 ] && echo 1 || echo 0) "H1 worker refuses to boot with .env.example as-is (exit=$wc)"
 for p in $(pgrep -f server.ts); do tr '\0' '\n' </proc/$p/environ 2>/dev/null | grep -q '^PORT=3700$' && kill $p; done
 # now with the two required values supplied: boots, and dev endpoints 404
-(env -i PATH="$PATH" HOME="$HOME" PORT=3700 RESEND_API_KEY=re_dummy_not_used APP_SECRET=r2-prod-secret-0123456789abcdef DATABASE_URL=$DB npm start >"$LOGS/r2-h1-web2.log" 2>&1 &)
+(env -i PATH="$PATH" HOME="$HOME" PORT=3700 RESEND_API_KEY=re_dummy_not_used MAIL_POSTAL_ADDRESS="QA Co, 1 Test St" APP_SECRET=r2-prod-secret-0123456789abcdef DATABASE_URL=$DB npm start >"$LOGS/r2-h1-web2.log" 2>&1 &)
 waitport 3700
 for p in /api/dev/emails /dev/emails "/billing/mock-checkout?session=x"; do c=$(curl -s -o /dev/null -w '%{http_code}' "localhost:3700$p"); ok $([ "$c" = 404 ] && echo 1 || echo 0) "H1 .env.example + required secrets: $p -> 404 (got $c)"; done
 # boot with a placeholder secret must also refuse
