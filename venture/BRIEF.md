@@ -1,4 +1,4 @@
-# BRIEF.md — SiteDrift (working name; name/domain availability unchecked)
+# BRIEF.md — IndexSiren (formerly working name SiteDrift; see DECISIONS #15)
 
 **One-liner:** Catch the deploy that breaks your client's SEO — before Google does.
 **Positioning:** Little Warden checks the URLs you remember; SiteDrift checks the ones you forgot. Lead with Webflow/Framer/headless sites (WordPress has free plugin alerts; Ahrefs Webmaster Tools gives free scheduled crawls but no deploy triggers, no diff-by-severity, no client reports).
